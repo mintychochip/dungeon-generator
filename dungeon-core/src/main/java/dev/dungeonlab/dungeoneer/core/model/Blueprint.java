@@ -68,7 +68,7 @@ public final class Blueprint {
         Section section = sectionForWrite(x, y, z);
         int index = localIndex(x, y, z);
         section.kinds[index] = id;
-        section.data[index] = data;
+        section.setData(index, data);
         if (wasAir && !nowAir) nonAir++;
         else if (!wasAir && nowAir) nonAir--;
     }
@@ -89,7 +89,7 @@ public final class Blueprint {
         if (id == BlockKindRegistry.airId()) {
             return new BlueprintCell(BlockKindRegistry.kindOf(id));
         }
-        return new BlueprintCell(BlockKindRegistry.kindOf(id), section.data[index]);
+        return new BlueprintCell(BlockKindRegistry.kindOf(id), section.getData(index));
     }
 
     /** Visits every non-air cell in a deterministic order. */
@@ -112,7 +112,7 @@ public final class Blueprint {
                         int gx = baseX + lx, gy = baseY + ly, gz = baseZ + lz;
                         if (gx >= width || gy >= height || gz >= length) continue;
                         visitor.visit(gx, gy, gz,
-                                new BlueprintCell(BlockKindRegistry.kindOf(id), section.data[index]));
+                                new BlueprintCell(BlockKindRegistry.kindOf(id), section.getData(index)));
                     }
                 }
             }
@@ -184,6 +184,19 @@ public final class Blueprint {
 
     private static final class Section {
         final short[] kinds = new short[SECTION_CELLS];
-        final CompoundData[] data = new CompoundData[SECTION_CELLS];
+        CompoundData[] data; // lazy: allocated only when compound data is written
+
+        void setData(int index, CompoundData value) {
+            if (value == null) {
+                if (data != null) data[index] = null;
+                return;
+            }
+            if (data == null) data = new CompoundData[SECTION_CELLS];
+            data[index] = value;
+        }
+
+        CompoundData getData(int index) {
+            return data == null ? null : data[index];
+        }
     }
 }
