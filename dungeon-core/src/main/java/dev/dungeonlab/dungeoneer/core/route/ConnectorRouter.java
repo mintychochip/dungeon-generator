@@ -47,7 +47,7 @@ public final class ConnectorRouter {
         Rect entryShaft = shaftForTransition(plan, lowerFloor);
         segments.add(new Corridor(lowerFloor, pathBetween(
                 doorPort(lowerRoom.rect(), entryShaft, lowerFloor),
-                doorPort(entryShaft, lowerRoom.rect(), lowerFloor),
+                shaftPort(entryShaft, lowerRoom.rect(), lowerFloor),
                 lowerFloor, plan, lowerRoom.nodeId(), upperRoom.nodeId())));
 
         // Climb transition by transition through successive shafts.
@@ -57,8 +57,8 @@ public final class ConnectorRouter {
             if (floor + 1 < upperFloor) {
                 Rect nextShaft = shaftForTransition(plan, floor + 1);
                 segments.add(new Corridor(floor + 1, pathBetween(
-                        doorPort(shaft, nextShaft, floor + 1),
-                        doorPort(nextShaft, shaft, floor + 1),
+                        shaftPort(shaft, nextShaft, floor + 1),
+                        shaftPort(nextShaft, shaft, floor + 1),
                         floor + 1, plan, lowerRoom.nodeId(), upperRoom.nodeId())));
             }
         }
@@ -66,7 +66,7 @@ public final class ConnectorRouter {
         // Corridor from the last shaft to the upper room.
         Rect exitShaft = shaftForTransition(plan, upperFloor - 1);
         segments.add(new Corridor(upperFloor, pathBetween(
-                doorPort(exitShaft, upperRoom.rect(), upperFloor),
+                shaftPort(exitShaft, upperRoom.rect(), upperFloor),
                 doorPort(upperRoom.rect(), exitShaft, upperFloor),
                 upperFloor, plan, lowerRoom.nodeId(), upperRoom.nodeId())));
 
@@ -93,6 +93,19 @@ public final class ConnectorRouter {
         int z = dz >= 0 ? room.z() + room.length() - 1 : room.z();
         return new CorridorPoint(room.centerX(), z, floor);
     }
+
+    /** Midpoint of the tower wall facing {@code target}, two blocks from center. */
+    private CorridorPoint shaftPort(Rect shaft, Rect target, int floor) {
+        int dx = target.centerX() - shaft.centerX();
+        int dz = target.centerZ() - shaft.centerZ();
+        if (Math.abs(dx) >= Math.abs(dz)) {
+            int x = dx >= 0 ? shaft.centerX() + 2 : shaft.centerX() - 2;
+            return new CorridorPoint(x, shaft.centerZ(), floor);
+        }
+        int z = dz >= 0 ? shaft.centerZ() + 2 : shaft.centerZ() - 2;
+        return new CorridorPoint(shaft.centerX(), z, floor);
+    }
+
 
     /** L-shaped centerline: x-leg then z-leg, both endpoints included. */
     private List<CorridorPoint> lPath(CorridorPoint a, CorridorPoint b, int floor) {

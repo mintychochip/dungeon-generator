@@ -8,6 +8,7 @@ import dev.dungeonlab.dungeoneer.core.graph.ProgressionGraphGenerator;
 import dev.dungeonlab.dungeoneer.core.model.DungeonConfig;
 import dev.dungeonlab.dungeoneer.core.model.StyleMix;
 import dev.dungeonlab.dungeoneer.core.spatial.FloorPlan;
+import dev.dungeonlab.dungeoneer.core.spatial.Rect;
 import dev.dungeonlab.dungeoneer.core.spatial.FloorPlanner;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +94,30 @@ final class ConnectorRouterTest {
             assertTrue(sawCrossFloor, "seed=" + seed + " expected at least one cross-floor edge");
         }
     }
+    @Test
+    void crossFloorCorridorsMeetTheShaftTowerWall() {
+        Fixture f = fixture(42, 16, 3, 256);
+        for (Route route : f.routes()) {
+            if (route.verticals().isEmpty()) continue;
+            for (Corridor corridor : route.corridors()) {
+                for (CorridorPoint point : List.of(corridor.start(), corridor.end())) {
+                    boolean inRoom = f.plan().rooms().stream()
+                            .anyMatch(room -> room.floor() == point.floor()
+                                    && room.rect().contains(point.x(), point.z()));
+                    if (inRoom) continue;
+                    Rect shaft = f.plan().shafts().stream()
+                            .filter(candidate -> candidate.contains(point.x(), point.z()))
+                            .findFirst()
+                            .orElseThrow();
+                    int dx = Math.abs(point.x() - shaft.centerX());
+                    int dz = Math.abs(point.z() - shaft.centerZ());
+                    assertTrue(dx == 2 || dz == 2,
+                            "shaft corridor endpoint must meet the tower wall: " + point);
+                }
+            }
+        }
+    }
+
 
     @Test
     void corridorCellsStayInsideFootprint() {
