@@ -1,0 +1,10 @@
+width: 256
+length: 256
+floors: 1
+floor-height: 48
+seed: 0
+blocks-per-tick: 2048
+style:
+  structured: 0.7
+  vertical: 0.2
+  cavern: 0.1

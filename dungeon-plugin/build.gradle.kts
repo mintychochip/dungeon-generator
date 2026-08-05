@@ -9,8 +9,10 @@ repositories {
 }
 
 dependencies {
-    api(project(":dungeon-core"))
+    implementation(project(":dungeon-core"))
+    testImplementation(project(":dungeon-core"))
     compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    testRuntimeOnly(files("../dungeon-core/build/classes/java/main"))
 
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")

@@ -1,4 +1,5 @@
 package dev.dungeonlab.dungeoneer.core.model;
+import java.util.List;
 
 /** Reusable block kinds used across the generator. */
 public final class BlockKinds {
@@ -75,4 +76,19 @@ public final class BlockKinds {
     public static final BlockKind BROWN_MUSHROOM = new BlockKind("brown_mushroom");
     public static final BlockKind RED_MUSHROOM = new BlockKind("red_mushroom");
     public static final BlockKind COBWEB = new BlockKind("cobweb");
+    /** Every base block kind supported by the pure blueprint model. */
+    public static List<BlockKind> all() {
+        return List.of(
+                AIR, CAVE_AIR, STONE, COBBLESTONE, STONE_BRICKS, MOSSY_STONE_BRICKS,
+                CRACKED_STONE_BRICKS, CHISELED_STONE_BRICKS, POLISHED_BLACKSTONE,
+                POLISHED_BLACKSTONE_BRICKS, DEEPSLATE, DEEPSLATE_BRICKS, DEEPSLATE_TILES,
+                TUFF, ANDESITE, OBSIDIAN, BEDROCK, OAK_PLANKS, DARK_OAK_PLANKS, OAK_LOG,
+                DARK_OAK_LOG, OAK_FENCE, DARK_OAK_FENCE, STONE_BRICK_STAIRS,
+                COBBLESTONE_STAIRS, DARK_OAK_STAIRS, LADDER, CHEST, SPAWNER, DISPENSER,
+                REDSTONE_WIRE, OAK_PRESSURE_PLATE, STONE_PRESSURE_PLATE, DARK_OAK_DOOR,
+                IRON_DOOR, IRON_BARS, TORCH, WALL_TORCH, LANTERN, SOUL_LANTERN,
+                WHITE_BANNER, RED_BANNER, PURPLE_BANNER, BOOKSHELF, CARVED_PUMPKIN,
+                LAVA, SAND, GRASS_BLOCK, DIRT, GRAVEL, MOSS_BLOCK, VINE,
+                BROWN_MUSHROOM, RED_MUSHROOM, COBWEB);
+    }
 }

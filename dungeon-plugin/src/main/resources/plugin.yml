@@ -1,0 +1,14 @@
+name: Dungeoneer
+version: '${version}'
+main: dev.dungeonlab.dungeoneer.plugin.DungeoneerPlugin
+api-version: '1.21'
+author: dungeonlab
+description: Deterministic graph-first 3D dungeon generator
+commands:
+  dungeon:
+    description: Generate and inspect dungeons
+    usage: /dungeon <generate|info>
+    permission: dungeoneer.use
+permissions:
+  dungeoneer.use:
+    default: op
