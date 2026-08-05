@@ -1,0 +1,118 @@
+package dev.dungeonlab.dungeoneer.core.route;
+
+import dev.dungeonlab.dungeoneer.core.graph.GraphEdge;
+import dev.dungeonlab.dungeoneer.core.graph.ProgressionGraph;
+import dev.dungeonlab.dungeoneer.core.spatial.FloorPlan;
+import dev.dungeonlab.dungeoneer.core.spatial.Rect;
+import dev.dungeonlab.dungeoneer.core.spatial.RoomVolume;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Turns every graph edge into a physical route. Same-floor edges become one
+ * L-shaped (or straight) corridor between door ports on the two room
+ * borders. Cross-floor edges chain corridor → vertical → corridor through one
+ * reserved shaft column per floor transition, so an edge spanning N floors
+ * uses N vertical connectors. Fully deterministic — no randomness here.
+ */
+public final class ConnectorRouter {
+
+    public List<Route> route(ProgressionGraph graph, FloorPlan plan) {
+        List<Route> routes = new ArrayList<>();
+        for (GraphEdge edge : graph.edges()) {
+            routes.add(routeOne(edge, plan));
+        }
+        return routes;
+    }
+
+    private Route routeOne(GraphEdge edge, FloorPlan plan) {
+        RoomVolume from = plan.room(edge.from());
+        RoomVolume to = plan.room(edge.to());
+
+        if (from.floor() == to.floor()) {
+            CorridorPoint a = doorPort(from.rect(), to.rect(), from.floor());
+            CorridorPoint b = doorPort(to.rect(), from.rect(), from.floor());
+            return new Route(edge, List.of(new Corridor(from.floor(), lPath(a, b, from.floor()))));
+        }
+
+        List<RouteSegment> segments = new ArrayList<>();
+        int lowerFloor = Math.min(from.floor(), to.floor());
+        int upperFloor = Math.max(from.floor(), to.floor());
+        RoomVolume lowerRoom = from.floor() < to.floor() ? from : to;
+        RoomVolume upperRoom = from.floor() < to.floor() ? to : from;
+
+        // Corridor from the lower room to the first shaft.
+        Rect entryShaft = shaftForTransition(plan, lowerFloor);
+        segments.add(new Corridor(lowerFloor, lPath(
+                doorPort(lowerRoom.rect(), entryShaft, lowerFloor),
+                doorPort(entryShaft, lowerRoom.rect(), lowerFloor),
+                lowerFloor)));
+
+        // Climb transition by transition through successive shafts.
+        for (int floor = lowerFloor; floor < upperFloor; floor++) {
+            Rect shaft = shaftForTransition(plan, floor);
+            segments.add(new VerticalConnector(shaft, floor, floor + 1));
+            if (floor + 1 < upperFloor) {
+                Rect nextShaft = shaftForTransition(plan, floor + 1);
+                segments.add(new Corridor(floor + 1, lPath(
+                        doorPort(shaft, nextShaft, floor + 1),
+                        doorPort(nextShaft, shaft, floor + 1),
+                        floor + 1)));
+            }
+        }
+
+        // Corridor from the last shaft to the upper room.
+        Rect exitShaft = shaftForTransition(plan, upperFloor - 1);
+        segments.add(new Corridor(upperFloor, lPath(
+                doorPort(exitShaft, upperRoom.rect(), upperFloor),
+                doorPort(upperRoom.rect(), exitShaft, upperFloor),
+                upperFloor)));
+
+        return new Route(edge, segments);
+    }
+
+    /** Shaft column connecting {@code floor} to {@code floor + 1}. */
+    private Rect shaftForTransition(FloorPlan plan, int floor) {
+        List<Rect> shafts = plan.shafts();
+        if (shafts.isEmpty()) {
+            throw new IllegalStateException("no shaft columns available for a cross-floor edge");
+        }
+        return shafts.get(Math.min(floor, shafts.size() - 1));
+    }
+
+    /** Midpoint of the side of {@code room} that faces {@code target}. */
+    private CorridorPoint doorPort(Rect room, Rect target, int floor) {
+        int dx = target.centerX() - room.centerX();
+        int dz = target.centerZ() - room.centerZ();
+        if (Math.abs(dx) >= Math.abs(dz)) {
+            int x = dx >= 0 ? room.x() + room.width() - 1 : room.x();
+            return new CorridorPoint(x, room.centerZ(), floor);
+        }
+        int z = dz >= 0 ? room.z() + room.length() - 1 : room.z();
+        return new CorridorPoint(room.centerX(), z, floor);
+    }
+
+    /** L-shaped centerline: x-leg then z-leg, both endpoints included. */
+    private List<CorridorPoint> lPath(CorridorPoint a, CorridorPoint b, int floor) {
+        List<CorridorPoint> points = new ArrayList<>();
+        int x = a.x();
+        int z = a.z();
+        int xStep = Integer.signum(b.x() - x);
+        while (x != b.x()) {
+            points.add(new CorridorPoint(x, z, floor));
+            x += xStep;
+        }
+        int zStep = Integer.signum(b.z() - z);
+        while (z != b.z()) {
+            points.add(new CorridorPoint(x, z, floor));
+            z += zStep;
+        }
+        points.add(new CorridorPoint(x, z, floor));
+        if (points.size() < 2) {
+            CorridorPoint only = points.get(0);
+            points.add(new CorridorPoint(only.x() + 1, only.z(), floor));
+        }
+        return points;
+    }
+}
