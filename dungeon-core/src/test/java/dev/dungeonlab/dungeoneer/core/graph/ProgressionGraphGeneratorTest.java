@@ -1,0 +1,194 @@
+package dev.dungeonlab.dungeoneer.core.graph;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+final class ProgressionGraphGeneratorTest {
+
+    private static ProgressionGraph generate(long seed, int nodeBudget, int floors) {
+        ProgressionGraphGenerator generator =
+                new ProgressionGraphGenerator(new Random(seed), nodeBudget, floors);
+        return generator.generate();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1, 7, 42, 99, 123456789, -3, Long.MAX_VALUE})
+    void generatesValidSolvableGraphsAcrossSeedsBudgetsAndFloors(long seed) {
+        for (int floors = 1; floors <= 4; floors++) {
+            for (int budget = 8; budget <= 24; budget += 4) {
+                ProgressionGraph graph = generate(seed, budget, floors);
+                GraphValidator.validateOrThrow(graph);
+                assertTrue(GraphValidator.isSolvable(graph),
+                        "graph must be solvable for seed=" + seed + " budget=" + budget + " floors=" + floors);
+            }
+        }
+    }
+
+    @Test
+    void twoHundredSeedsAllValidate() {
+        for (long seed = 0; seed < 200; seed++) {
+            ProgressionGraph graph = generate(seed, 12, 1);
+            GraphValidator.validateOrThrow(graph);
+            assertTrue(GraphValidator.isSolvable(graph), "seed=" + seed);
+        }
+    }
+
+    @Test
+    void spineRolesAlwaysPresent() {
+        ProgressionGraph graph = generate(42, 10, 1);
+        List<Role> roles = graph.nodes().stream().map(GraphNode::role).toList();
+        for (Role required : new Role[]{Role.ENTRANCE, Role.HUB, Role.COMBAT,
+                Role.MINIBOSS, Role.CHECKPOINT, Role.BOSS}) {
+            assertTrue(roles.contains(required), "missing " + required);
+        }
+    }
+
+    @Test
+    void entranceAndBossAreUnique() {
+        ProgressionGraph graph = generate(5, 16, 2);
+        assertEquals(1, graph.nodes().stream().filter(n -> n.role() == Role.ENTRANCE).count());
+        assertEquals(1, graph.nodes().stream().filter(n -> n.role() == Role.BOSS).count());
+    }
+
+    @Test
+    void bossEdgeIsLockedAndKeyedFromMiniboss() {
+        ProgressionGraph graph = generate(11, 12, 1);
+        GraphNode boss = graph.node(graph.bossId());
+        List<GraphEdge> intoBoss = graph.edges().stream()
+                .filter(e -> e.to() == boss.id()).toList();
+        assertFalse(intoBoss.isEmpty());
+        assertTrue(intoBoss.stream().allMatch(e -> e.type() == EdgeType.LOCKED),
+                "every edge into the boss must be locked");
+        for (GraphEdge e : intoBoss) {
+            String key = e.requiredKey();
+            assertTrue(key != null && graph.keySources().containsValue(key),
+                    "locked boss edge must require a key produced by some node");
+        }
+    }
+
+    @Test
+    void lockedEdgesNeverRequireKeysTrappedBehindThemselves() {
+        // For 200 seeds, each locked edge's key source must be reachable from
+        // the entrance WITHOUT crossing any edge that requires that same key.
+        for (long seed = 0; seed < 200; seed++) {
+            ProgressionGraph graph = generate(seed, 12, 1);
+            for (GraphEdge locked : graph.edges()) {
+                if (locked.type() != EdgeType.LOCKED) continue;
+                String key = locked.requiredKey();
+                int source = graph.keySources().entrySet().stream()
+                        .filter(en -> en.getValue().equals(key))
+                        .findFirst().orElseThrow().getKey();
+                assertTrue(reachableWithoutKey(graph, source, key),
+                        "seed=" + seed + ": key " + key + " unreachable without itself");
+            }
+        }
+    }
+
+    @Test
+    void multiFloorGraphsSpanAllLevelsAndPutBossOnTop() {
+        for (int floors = 2; floors <= 4; floors++) {
+            ProgressionGraph graph = generate(42, 14, floors);
+            int maxFloor = graph.nodes().stream().mapToInt(GraphNode::floor).max().orElseThrow();
+            assertEquals(floors - 1, maxFloor, "highest used floor must be the top floor");
+            for (int f = 0; f < floors; f++) {
+                int level = f;
+                assertTrue(graph.nodes().stream().anyMatch(n -> n.floor() == level),
+                        "no node on floor " + level);
+            }
+            // Boss sits on the top floor and at least one spine edge crosses floors.
+            assertEquals(floors - 1, graph.node(graph.bossId()).floor());
+            assertEquals(0, graph.node(graph.entranceId()).floor());
+            boolean crossFloorSpine = graph.edges().stream()
+                    .filter(e -> e.type() == EdgeType.PATH || e.type() == EdgeType.LOCKED)
+                    .anyMatch(e -> graph.node(e.from()).floor() != graph.node(e.to()).floor());
+            assertTrue(crossFloorSpine, "multi-floor dungeon needs a cross-floor spine edge");
+        }
+    }
+
+    @Test
+    void nodeFloorsNeverExceedConfiguredCount() {
+        for (long seed = 0; seed < 50; seed++) {
+            for (int floors = 1; floors <= 4; floors++) {
+                ProgressionGraph graph = generate(seed, 16, floors);
+                for (GraphNode node : graph.nodes()) {
+                    assertTrue(node.floor() < floors,
+                            "seed=" + seed + " node " + node.id() + " floor out of range");
+                }
+            }
+        }
+    }
+
+    @Test
+    void deterministicPerSeed() {
+        ProgressionGraph a = generate(777, 14, 2);
+        ProgressionGraph b = generate(777, 14, 2);
+        assertEquals(canonical(a), canonical(b));
+        // different seeds should produce different graphs across a sweep
+        boolean anyDifferent = false;
+        for (long seed = 0; seed < 20 && !anyDifferent; seed++) {
+            if (seed == 777) continue;
+            anyDifferent = !canonical(generate(seed, 14, 2)).equals(canonical(a));
+        }
+        assertTrue(anyDifferent);
+    }
+
+    @Test
+    void rejectsInvalidGraph() {
+        // Boss unreachable: no edges at all.
+        List<GraphNode> nodes = List.of(
+                new GraphNode(0, Role.ENTRANCE, 0, 0, null),
+                new GraphNode(1, Role.BOSS, 1, 0, null));
+        ProgressionGraph broken = new ProgressionGraph(nodes, List.of(), 0, 1);
+        assertThrows(IllegalStateException.class, () -> GraphValidator.validateOrThrow(broken));
+        assertFalse(GraphValidator.isSolvable(broken));
+    }
+
+    @Test
+    void rejectsTooSmallBudget() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProgressionGraphGenerator(new Random(0), 7, 1));
+    }
+
+    private static boolean reachableWithoutKey(ProgressionGraph graph, int target, String key) {
+        boolean[] visited = new boolean[graph.nodes().size()];
+        List<Integer> queue = new ArrayList<>();
+        queue.add(graph.entranceId());
+        visited[graph.entranceId()] = true;
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            if (current == target) return true;
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOCKED && key.equals(edge.requiredKey())) continue;
+                if (!visited[edge.to()]) {
+                    visited[edge.to()] = true;
+                    queue.add(edge.to());
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String canonical(ProgressionGraph graph) {
+        StringBuilder sb = new StringBuilder();
+        for (GraphNode n : graph.nodes()) {
+            sb.append(n.id()).append(':').append(n.role()).append(':')
+                    .append(n.depth()).append(':').append(n.floor()).append(':')
+                    .append(n.keyId()).append(';');
+        }
+        for (GraphEdge e : graph.edges()) {
+            sb.append(e.from()).append('>').append(e.to()).append(':')
+                    .append(e.type()).append(':').append(e.requiredKey()).append(';');
+        }
+        return sb.toString();
+    }
+}
