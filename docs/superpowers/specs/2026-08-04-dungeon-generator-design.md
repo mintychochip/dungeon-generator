@@ -20,7 +20,7 @@ mobs, loot, traps, and locked doors.
 | Trigger | Command: `/dungeon generate [...]` (no worldgen integration) |
 | Layout style | Graph-first modular labyrinth: ~70% structured labyrinth, ~20% vertical set-pieces, ~10% organic ruins/cavern variation |
 | Content scope | Structure + full content: real spawners, leveled loot, redstone traps, functional keys/locks |
-| Scale | Configurable: footprint width/length, floor count, floor height; defaults 256×256, 1 floor, 48 tall; hard caps width/length 512, floors 4, height 64 |
+| Scale | Configurable: footprint width/length, floor count, floor height; defaults 256×256, 1 floor, 48 tall; hard caps width/length 512, floors 4, height 64, and total volume ≤ 16,777,216 cells (16M, i.e. 256×256×256) |
 | Placement | Command supplies region center (defaults to player position); dungeon carved into a bounded volume starting at a configurable base Y |
 | Tilesets | Rooms/corridors/vertical connectors are modular archetype generators on a block grid |
 
@@ -93,11 +93,20 @@ the style mix allows.
 
 ### 3.5 Blueprint (server-independent)
 
+- Storage is **chunked into 16×16×16 sections**, allocated lazily on first
+  write (`HashMap<sectionIndex, Section>`). Each section holds a dense
+  `short[]` of interned kind ids plus a `CompoundData[]` overlay. No
+  whole-volume dense array is ever allocated, so worst-case configs allocate
+  only the sections actually written.
+- `DungeonConfig` additionally enforces a hard total-volume cap of
+  16,777,216 cells (width × length × floors × floorHeight ≤ 16M), keeping the
+  dense footprint of touched sections bounded regardless of the per-axis caps.
 - `BlockKind` — string identifier (Minecraft namespaced-id style, e.g.
   `stone_bricks`, `oak_stairs`); `BlockKindRegistry` validates ids and
-  parses `name[key=value,...]` block-state suffixes.
+  parses `name[key=value,...]` block-state suffixes, interning kinds to
+  `short` ids via a concurrent registry.
 - `BlueprintCell` = `BlockKind` + optional `CompoundData` (spawner type, loot
-  tier, banner, PDC-style map). Compound handling stays in core as plain data;
+  tier, banner, lock id). Compound handling stays in core as plain data;
   the adapter interprets it.
 - The adapter maps `BlockKind` → `Material`/`BlockData` at paste time. Unknown
   kinds fail loudly at paste, not silently.

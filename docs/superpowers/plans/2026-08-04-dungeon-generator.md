@@ -24,7 +24,9 @@ batched main-thread paste, spawners/loot/traps/keys).
   only on the main thread during paste, in batches of ≤ `paste-batch-size` blocks/tick.
 - Every graph produced MUST be solvable (stateful BFS collecting keys reaches boss).
 - Deterministic per seed: same config+seed ⇒ identical blueprint.
-- Caps: width/length ≤ 512, floors ≤ 4, floor height ≤ 64; defaults 256/256/1/48.
+- Caps: width/length ≤ 512 (≥ 64), floors 1..4, floor height 16..64, and
+  total volume ≤ 16,777,216 cells (16M) — the volume cap limits the per-axis
+  caps so no dense whole-volume array is ever needed. Defaults 256/256/1/48.
 - Style mix default 70% structured / 20% vertical / 10% cavern, configurable.
 - Commits: one logical unit per commit, tests travel with their feature.
 
@@ -70,10 +72,12 @@ paper-api coordinate resolves (pins the version claim).
 
 ### Task 2 — Core model (commit: feat core model)
 `BlockKind` (id + optional state map), `BlockKindRegistry` (parse
-`name[k=v,...]`, whitelist validation), `CompoundData` (immutable string→string
-map), `BlueprintCell`, `Blueprint` (short[3] bounds-checked grid keyed by
-kind id, plus compound overlay). Tests: registry parsing/errors, blueprint
-set/get/out-of-bounds, overlay retrieval.
+`name[k=v,...]`, validation, intern to `short` ids via concurrent registry),
+`CompoundData` (immutable string→string map), `BlueprintCell`, `Blueprint`
+(chunked 16×16×16 sections allocated lazily; dense whole-volume arrays are
+forbidden), `DungeonConfig` + `StyleMix` (validated caps incl. 16M cell cap).
+Tests: registry parsing/errors/interning, blueprint set/get/bounds/lazy
+sections, config cap validation incl. volume-cap interaction.
 
 ### Task 3 — Progression graph (commit: feat progression graph)
 `Role`, `EdgeType` (PATH/LOOP/SHORTCUT/LOCKED), nodes, edges, generator
