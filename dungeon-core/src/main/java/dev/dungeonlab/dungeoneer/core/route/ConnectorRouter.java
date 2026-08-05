@@ -33,7 +33,8 @@ public final class ConnectorRouter {
         if (from.floor() == to.floor()) {
             CorridorPoint a = doorPort(from.rect(), to.rect(), from.floor());
             CorridorPoint b = doorPort(to.rect(), from.rect(), from.floor());
-            return new Route(edge, List.of(new Corridor(from.floor(), lPath(a, b, from.floor()))));
+            List<CorridorPoint> path = pathBetween(a, b, from.floor(), plan, from.nodeId(), to.nodeId());
+            return new Route(edge, List.of(new Corridor(from.floor(), path)));
         }
 
         List<RouteSegment> segments = new ArrayList<>();
@@ -44,10 +45,10 @@ public final class ConnectorRouter {
 
         // Corridor from the lower room to the first shaft.
         Rect entryShaft = shaftForTransition(plan, lowerFloor);
-        segments.add(new Corridor(lowerFloor, lPath(
+        segments.add(new Corridor(lowerFloor, pathBetween(
                 doorPort(lowerRoom.rect(), entryShaft, lowerFloor),
                 doorPort(entryShaft, lowerRoom.rect(), lowerFloor),
-                lowerFloor)));
+                lowerFloor, plan, lowerRoom.nodeId(), upperRoom.nodeId())));
 
         // Climb transition by transition through successive shafts.
         for (int floor = lowerFloor; floor < upperFloor; floor++) {
@@ -55,19 +56,19 @@ public final class ConnectorRouter {
             segments.add(new VerticalConnector(shaft, floor, floor + 1));
             if (floor + 1 < upperFloor) {
                 Rect nextShaft = shaftForTransition(plan, floor + 1);
-                segments.add(new Corridor(floor + 1, lPath(
+                segments.add(new Corridor(floor + 1, pathBetween(
                         doorPort(shaft, nextShaft, floor + 1),
                         doorPort(nextShaft, shaft, floor + 1),
-                        floor + 1)));
+                        floor + 1, plan, lowerRoom.nodeId(), upperRoom.nodeId())));
             }
         }
 
         // Corridor from the last shaft to the upper room.
         Rect exitShaft = shaftForTransition(plan, upperFloor - 1);
-        segments.add(new Corridor(upperFloor, lPath(
+        segments.add(new Corridor(upperFloor, pathBetween(
                 doorPort(exitShaft, upperRoom.rect(), upperFloor),
                 doorPort(upperRoom.rect(), exitShaft, upperFloor),
-                upperFloor)));
+                upperFloor, plan, lowerRoom.nodeId(), upperRoom.nodeId())));
 
         return new Route(edge, segments);
     }
@@ -107,6 +108,60 @@ public final class ConnectorRouter {
         while (z != b.z()) {
             points.add(new CorridorPoint(x, z, floor));
             z += zStep;
+        }
+        points.add(new CorridorPoint(x, z, floor));
+        if (points.size() < 2) {
+            CorridorPoint only = points.get(0);
+            points.add(new CorridorPoint(only.x() + 1, only.z(), floor));
+        }
+        return points;
+    }
+    /**
+     * Picks an L-shaped centerline between two points that does not intrude
+     * into rooms other than the two endpoints. Tries x-leg-first then
+     * z-leg-first; if both intrude, falls back to the shorter of the two so
+     * the route still exists (rare, only under extreme packing).
+     */
+    private List<CorridorPoint> pathBetween(CorridorPoint a, CorridorPoint b, int floor,
+                                            FloorPlan plan, int fromId, int toId) {
+        List<CorridorPoint> xFirst = lPath(a, b, floor);
+        List<CorridorPoint> zFirst = lPathZFirst(a, b, floor);
+        boolean xOk = !intrudes(xFirst, floor, plan, fromId, toId);
+        boolean zOk = !intrudes(zFirst, floor, plan, fromId, toId);
+        if (xOk) return xFirst;
+        if (zOk) return zFirst;
+        return xFirst.size() <= zFirst.size() ? xFirst : zFirst;
+    }
+
+    /** True if any centerline cell sits inside a room that is not one of the endpoints. */
+    private boolean intrudes(List<CorridorPoint> path, int floor, FloorPlan plan,
+                             int fromId, int toId) {
+        for (CorridorPoint point : path) {
+            for (RoomVolume room : plan.rooms()) {
+                if (room.floor() != floor) continue;
+                if (room.nodeId() == fromId || room.nodeId() == toId) continue;
+                if (room.rect().contains(point.x(), point.z())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** L-shaped centerline, z-leg first then x-leg. */
+    private List<CorridorPoint> lPathZFirst(CorridorPoint a, CorridorPoint b, int floor) {
+        List<CorridorPoint> points = new ArrayList<>();
+        int x = a.x();
+        int z = a.z();
+        int zStep = Integer.signum(b.z() - z);
+        while (z != b.z()) {
+            points.add(new CorridorPoint(x, z, floor));
+            z += zStep;
+        }
+        int xStep = Integer.signum(b.x() - x);
+        while (x != b.x()) {
+            points.add(new CorridorPoint(x, z, floor));
+            x += xStep;
         }
         points.add(new CorridorPoint(x, z, floor));
         if (points.size() < 2) {
