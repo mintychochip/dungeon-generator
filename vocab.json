@@ -1,0 +1,9 @@
+{
+  "specVocabVersion": 1,
+  "blocks": ["air", "cave_air", "stone", "cobblestone", "stone_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "chiseled_stone_bricks", "polished_blackstone", "polished_blackstone_bricks", "deepslate", "deepslate_bricks", "deepslate_tiles", "tuff", "andesite", "obsidian", "bedrock", "oak_planks", "dark_oak_planks", "oak_log", "dark_oak_log", "oak_fence", "dark_oak_fence", "stone_brick_stairs", "cobblestone_stairs", "dark_oak_stairs", "ladder", "chest", "spawner", "dispenser", "redstone_wire", "oak_pressure_plate", "stone_pressure_plate", "dark_oak_door", "iron_door", "iron_bars", "torch", "wall_torch", "lantern", "soul_lantern", "white_banner", "red_banner", "purple_banner", "bookshelf", "carved_pumpkin", "lava", "sand", "grass_block", "dirt", "gravel", "moss_block", "vine", "brown_mushroom", "red_mushroom", "cobweb"],
+  "archetypes": ["entrance_hall", "hub_hall", "combat_hall", "arena", "crypt_hall", "miniboss_chamber", "boss_arena", "checkpoint_hall", "puzzle_hall", "treasure_vault", "secret_alcove", "cavern_cluster", "cavern_arena", "buried_cache", "cavern_nook"],
+  "roles": ["entrance", "hub", "combat", "miniboss", "checkpoint", "boss", "treasure", "cavern", "puzzle", "secret"],
+  "edgeTypes": ["path", "loop", "shortcut", "locked"],
+  "decorationTypes": ["spawner", "loot_chest", "trap", "locked_door", "key_item", "light"],
+  "entities": ["skeleton", "zombie", "vindicator", "wither_skeleton", "blaze", "enderman", "spider", "cave_spider", "creeper"]
+}

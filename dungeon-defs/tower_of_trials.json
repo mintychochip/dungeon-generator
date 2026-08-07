@@ -1,0 +1,24 @@
+{
+  "spec": 1,
+  "mode": "explicit",
+  "layout": { "floors": 1, "floorHeight": 48, "width": 192, "length": 192 },
+  "nodes": [
+    { "id": 0, "role": "entrance", "floor": 0 },
+    { "id": 1, "role": "hub", "floor": 0 },
+    { "id": 2, "role": "miniboss", "floor": 0, "keyId": "key_miniboss" },
+    { "id": 3, "role": "boss", "floor": 0 }
+  ],
+  "edges": [
+    { "from": 0, "to": 1, "type": "path" },
+    { "from": 1, "to": 2, "type": "path" },
+    { "from": 2, "to": 3, "type": "locked", "requiredKey": "key_miniboss" }
+  ],
+  "content": {
+    "rooms": {
+      "2": {
+        "spawners": [{ "entity": "wither_skeleton", "count": 2 }],
+        "chests": [{ "lootTable": "dungeoneer/boss" }]
+      }
+    }
+  }
+}

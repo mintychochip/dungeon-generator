@@ -1,0 +1,13 @@
+{
+  "spec": 1,
+  "mode": "parameter",
+  "config": {
+    "seed": 42,
+    "width": 256,
+    "length": 256,
+    "floors": 1,
+    "floorHeight": 48,
+    "style": { "structured": 0.7, "vertical": 0.2, "cavern": 0.1 }
+  },
+  "tuning": { "nodeBudget": 12, "maxLoops": 2, "maxShortcuts": 1 }
+}
