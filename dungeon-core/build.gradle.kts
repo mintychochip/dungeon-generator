@@ -1,6 +1,11 @@
 plugins {
     `java-library`
 }
+tasks {
+    processResources {
+        from(rootProject.file("vocab.json"))
+    }
+}
 
 dependencies {
     testImplementation(platform("org.junit:junit-bom:5.11.4"))

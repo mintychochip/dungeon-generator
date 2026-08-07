@@ -23,11 +23,11 @@ dependencies {
 
 tasks {
     processResources {
+        from(rootProject.file("vocab.json"))
         filesMatching("plugin.yml") {
             expand(mapOf("version" to project.version))
         }
     }
-
     shadowJar {
         archiveClassifier.set("")
     }
