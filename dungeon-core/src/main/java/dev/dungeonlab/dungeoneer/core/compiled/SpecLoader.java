@@ -74,7 +74,7 @@ public final class SpecLoader {
         if (layout != null) Json.requireOnly(layout, "spec.layout", "floors", "floorHeight", "width", "length");
         DungeonConfig config = config(root.get("config"), layout, "spec.config");
 
-        List<LoadedSpec.Node> nodes = parseNodes(root.get("nodes"), vocabulary);
+        List<LoadedSpec.Node> nodes = parseNodes(root.get("nodes"), vocabulary, config.floors());
         List<LoadedSpec.Edge> edges = parseEdges(root.get("edges"), vocabulary, nodes);
         Map<Integer, LoadedSpec.RoomContent> content = parseContent(root.get("content"), vocabulary, nodes);
         return LoadedSpec.explicit(name, new LoadedSpec.Explicit(config, nodes, edges, content));
@@ -103,7 +103,7 @@ public final class SpecLoader {
                 Json.number(object.get("cavern"), path + ".cavern"));
     }
 
-    private static List<LoadedSpec.Node> parseNodes(Object raw, Vocabulary vocabulary) {
+    private static List<LoadedSpec.Node> parseNodes(Object raw, Vocabulary vocabulary, int floors) {
         if (raw == null) throw new IllegalArgumentException("spec.nodes is required in explicit mode");
         List<Object> values = Json.array(raw, "spec.nodes");
         List<LoadedSpec.Node> nodes = new ArrayList<>();
@@ -116,12 +116,26 @@ public final class SpecLoader {
             if (!ids.add(id)) throw new IllegalArgumentException("duplicate node id: " + id);
             String role = Json.requiredString(object, "role", path).toLowerCase(java.util.Locale.ROOT);
             vocabulary.checkRole(role);
+            int floor = intValue(object, "floor", path);
+            if (floor < 0 || floor >= floors) {
+                throw new IllegalArgumentException(path + ".floor outside configured floors: " + floor);
+            }
             String archetype = optionalString(object, "archetype", path);
             if (archetype != null) vocabulary.checkArchetype(archetype.toLowerCase(java.util.Locale.ROOT));
             Integer depth = object.containsKey("depth") ? intValue(object, "depth", path) : null;
+            if (depth != null && depth < 0) throw new IllegalArgumentException(path + ".depth must be >= 0");
             String keyId = optionalString(object, "keyId", path);
-            nodes.add(new LoadedSpec.Node(id, role, intValue(object, "floor", path),
+            if (keyId != null && !role.equals("miniboss") && !role.equals("puzzle")) {
+                throw new IllegalArgumentException(path + ".keyId only allowed on miniboss/puzzle roles");
+            }
+            nodes.add(new LoadedSpec.Node(id, role, floor,
                     archetype == null ? null : archetype.toLowerCase(java.util.Locale.ROOT), depth, keyId));
+        }
+        List<Integer> sorted = nodes.stream().map(LoadedSpec.Node::id).sorted().toList();
+        for (int i = 0; i < sorted.size(); i++) {
+            if (sorted.get(i) != i) {
+                throw new IllegalArgumentException("explicit node ids must be dense 0..n-1");
+            }
         }
         return List.copyOf(nodes);
     }

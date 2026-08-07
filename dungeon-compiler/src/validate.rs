@@ -21,8 +21,8 @@ pub fn validate(doc: &Document, vocab: &Vocab) -> Result<(), Vec<String>> {
             };
             validate_config(config, &mut errors);
             if let Some(tuning) = &doc.tuning {
-                if tuning.node_budget > 24 {
-                    errors.push(format!("tuning.nodeBudget must be in [0,24], got {}", tuning.node_budget));
+                if tuning.node_budget != 0 && !(8..=24).contains(&tuning.node_budget) {
+                    errors.push(format!("tuning.nodeBudget must be 0 or in [8,24], got {}", tuning.node_budget));
                 }
                 if tuning.max_loops > 2 {
                     errors.push(format!("tuning.maxLoops must be in [0,2], got {}", tuning.max_loops));
@@ -47,15 +47,20 @@ pub fn validate(doc: &Document, vocab: &Vocab) -> Result<(), Vec<String>> {
             if edges.is_empty() {
                 errors.push("explicit mode requires at least one edge".to_string());
             }
-            validate_nodes(nodes, vocab, &mut errors);
+            if let Some(layout) = &doc.layout {
+                validate_layout(layout, &mut errors);
+            }
+            if let Some(config) = &doc.config {
+                validate_config(config, &mut errors);
+            }
+            let max_floor = doc.config.as_ref().map(|c| c.floors)
+                .or_else(|| doc.layout.as_ref().map(|l| l.floors));
+            validate_nodes(nodes, vocab, max_floor, &mut errors);
             let node_ids: HashSet<u32> = nodes.iter().map(|n| n.id).collect();
             validate_edges(edges, &node_ids, vocab, &mut errors);
             validate_key_pairing(nodes, edges, &mut errors);
             if let Some(content) = &doc.content {
                 validate_content(content, &node_ids, vocab, &mut errors);
-            }
-            if let Some(config) = &doc.config {
-                validate_config(config, &mut errors);
             }
         }
     }
@@ -86,13 +91,47 @@ fn validate_config(config: &crate::model::Config, errors: &mut Vec<String>) {
     }
 }
 
-fn validate_nodes(nodes: &[NodeDef], vocab: &Vocab, errors: &mut Vec<String>) {
+fn validate_layout(layout: &crate::model::Layout, errors: &mut Vec<String>) {
+    if !(64..=512).contains(&layout.width) {
+        errors.push(format!("layout.width must be in [64,512], got {}", layout.width));
+    }
+    if !(64..=512).contains(&layout.length) {
+        errors.push(format!("layout.length must be in [64,512], got {}", layout.length));
+    }
+    if !(1..=4).contains(&layout.floors) {
+        errors.push(format!("layout.floors must be in [1,4], got {}", layout.floors));
+    }
+    if !(16..=64).contains(&layout.floor_height) {
+        errors.push(format!("layout.floorHeight must be in [16,64], got {}", layout.floor_height));
+    }
+}
+
+fn validate_nodes(nodes: &[NodeDef], vocab: &Vocab, max_floor: Option<u32>, errors: &mut Vec<String>) {
     let mut seen = HashSet::new();
+    let mut sorted_ids: Vec<u32> = nodes.iter().map(|node| node.id).collect();
+    sorted_ids.sort_unstable();
+    for (expected, actual) in sorted_ids.iter().enumerate() {
+        if *actual != expected as u32 {
+            errors.push(format!(
+                "node ids must be dense 0..n-1; expected {}, got {}",
+                expected, actual
+            ));
+            break;
+        }
+    }
     let mut entrances = 0usize;
     let mut bosses = 0usize;
     for node in nodes {
         if !seen.insert(node.id) {
             errors.push(format!("duplicate node id: {}", node.id));
+        }
+        if let Some(floors) = max_floor {
+            if node.floor >= floors {
+                errors.push(format!(
+                    "node {} floor {} is outside configured floors {}",
+                    node.id, node.floor, floors
+                ));
+            }
         }
         if !vocab.has_role(&node.role) {
             errors.push(format!("unknown role '{}' on node {}", node.role, node.id));

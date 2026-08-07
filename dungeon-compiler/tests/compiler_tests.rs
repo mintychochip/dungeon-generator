@@ -146,3 +146,22 @@ fn determinism_same_input_same_output() {
         serde_json::to_string(&b).unwrap()
     );
 }
+
+
+#[test]
+fn rejects_sparse_ids_and_invalid_node_budget() {
+    let sparse = r#"{"spec":1,"mode":"explicit","nodes":[{"id":1,"role":"entrance","floor":0},{"id":2,"role":"boss","floor":0}],"edges":[{"from":1,"to":2,"type":"path"}]}"#;
+    let err = compile(sparse, &vocab()).unwrap_err();
+    assert!(err.iter().any(|m| m.contains("dense")), "got {err:?}");
+
+    let budget = PARAM.replace("\"nodeBudget\":12", "\"nodeBudget\":7");
+    let err = compile(&budget, &vocab()).unwrap_err();
+    assert!(err.iter().any(|m| m.contains("nodeBudget")), "got {err:?}");
+}
+
+#[test]
+fn rejects_node_outside_layout_floor_count() {
+    let json = r#"{"spec":1,"mode":"explicit","layout":{"floors":1,"floorHeight":48,"width":192,"length":192},"nodes":[{"id":0,"role":"entrance","floor":0},{"id":1,"role":"boss","floor":1}],"edges":[{"from":0,"to":1,"type":"path"}]}"#;
+    let err = compile(json, &vocab()).unwrap_err();
+    assert!(err.iter().any(|m| m.contains("outside configured floors")), "got {err:?}");
+}

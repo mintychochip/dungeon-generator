@@ -16,8 +16,8 @@ public final class LoadedSpec {
                             int maxLoops, int maxShortcuts) {
         public Parameter {
             config = config.validate();
-            if (nodeBudget < 0 || nodeBudget > 24) {
-                throw new IllegalArgumentException("nodeBudget must be in [0,24]: " + nodeBudget);
+            if (nodeBudget != 0 && (nodeBudget < 8 || nodeBudget > 24)) {
+                throw new IllegalArgumentException("nodeBudget must be 0 or in [8,24]: " + nodeBudget);
             }
             if (maxLoops < 0 || maxLoops > 2) {
                 throw new IllegalArgumentException("maxLoops must be in [0,2]: " + maxLoops);
