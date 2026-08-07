@@ -32,8 +32,15 @@ public final class ProgressionGraphGenerator {
     private final Random random;
     private final int nodeBudget;
     private final int floors;
+    private final int maxLoops;
+    private final int maxShortcuts;
 
     public ProgressionGraphGenerator(Random random, int nodeBudget, int floors) {
+        this(random, nodeBudget, floors, 2, 1);
+    }
+
+    public ProgressionGraphGenerator(Random random, int nodeBudget, int floors,
+                                     int maxLoops, int maxShortcuts) {
         if (nodeBudget < SPINE_SIZE + 2) {
             throw new IllegalArgumentException(
                     "node budget must be at least " + (SPINE_SIZE + 2) + ": " + nodeBudget);
@@ -41,9 +48,17 @@ public final class ProgressionGraphGenerator {
         if (floors < 1) {
             throw new IllegalArgumentException("floors must be >= 1: " + floors);
         }
+        if (maxLoops < 0 || maxLoops > 2) {
+            throw new IllegalArgumentException("maxLoops must be in [0,2]: " + maxLoops);
+        }
+        if (maxShortcuts < 0 || maxShortcuts > 1) {
+            throw new IllegalArgumentException("maxShortcuts must be in [0,1]: " + maxShortcuts);
+        }
         this.random = random;
         this.nodeBudget = nodeBudget;
         this.floors = floors;
+        this.maxLoops = maxLoops;
+        this.maxShortcuts = maxShortcuts;
     }
 
     public ProgressionGraph generate() {
@@ -134,10 +149,10 @@ public final class ProgressionGraphGenerator {
         return parentFloor;
     }
 
-    /** Up to 2 loop edges among unlocked non-boss nodes. */
+    /** Adds a random number of loop edges, bounded by the configured maximum. */
     private void addLoops(List<GraphNode> nodes, List<GraphEdge> edges,
                           Set<Integer> existingPairs, int bossId) {
-        int wanted = random.nextInt(3); // 0..2
+        int wanted = maxLoops == 0 ? 0 : random.nextInt(maxLoops + 1);
         List<Integer> candidates = new ArrayList<>();
         for (GraphNode node : nodes) {
             if (node.id() != bossId) candidates.add(node.id());
@@ -154,10 +169,10 @@ public final class ProgressionGraphGenerator {
         }
     }
 
-    /** At most 1 shortcut from a deep node back toward the entrance area. */
+    /** At most the configured number of shortcuts from deep nodes to shallow nodes. */
     private void addShortcut(List<GraphNode> nodes, List<GraphEdge> edges,
                              Set<Integer> existingPairs, int bossId, int entranceId) {
-        if (random.nextDouble() >= 0.5) return;
+        if (maxShortcuts == 0 || random.nextDouble() >= 0.5) return;
         List<GraphNode> deep = nodes.stream()
                 .filter(n -> n.id() != bossId && n.depth() >= 3)
                 .toList();
