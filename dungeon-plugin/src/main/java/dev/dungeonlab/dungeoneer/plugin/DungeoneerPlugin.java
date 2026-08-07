@@ -1,5 +1,6 @@
 package dev.dungeonlab.dungeoneer.plugin;
 
+import dev.dungeonlab.dungeoneer.core.compiled.Vocabulary;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.HashMap;
@@ -17,14 +18,17 @@ public final class DungeoneerPlugin extends JavaPlugin {
         saveDefaultConfig();
         settings = PluginSettings.from(configValues());
         settings.toDungeonConfig();
-
         generation = new GenerationService();
         DungeonRegistry registry = new DungeonRegistry();
         DungeonContentListener listener = new DungeonContentListener(this);
         getServer().getPluginManager().registerEvents(listener, this);
         DungeonContentApplier content = new DungeonContentApplier(this, listener);
+        Vocabulary vocabulary = Vocabulary.from(
+                Objects.requireNonNull(getClassLoader().getResourceAsStream("vocab.json"),
+                        "vocab.json missing from plugin resources"));
+        CompiledSpecRegistry specs = new CompiledSpecRegistry(getClassLoader(), vocabulary);
         DungeonCommand command = new DungeonCommand(this, generation,
-                new BlueprintPaster(new BlockKindMapper()), content, registry);
+                new BlueprintPaster(new BlockKindMapper()), content, registry, specs);
         Objects.requireNonNull(getCommand("dungeon"), "dungeon command missing from plugin.yml")
                 .setExecutor(command);
         getCommand("dungeon").setTabCompleter(command);

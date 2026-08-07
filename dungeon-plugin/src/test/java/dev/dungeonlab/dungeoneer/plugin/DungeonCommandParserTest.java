@@ -30,6 +30,20 @@ final class DungeonCommandParserTest {
     }
 
     @Test
+    void parsesCompiledLoadName() {
+        DungeonCommandParser.Request request = DungeonCommandParser.parse(
+                new String[]{"load", "tower_of_trials"}, defaults);
+        assertEquals(DungeonCommandParser.Kind.LOAD, request.kind());
+        assertEquals("tower_of_trials", request.name());
+    }
+
+    @Test
+    void rejectsLoadWithoutName() {
+        assertThrows(IllegalArgumentException.class,
+                () -> DungeonCommandParser.parse(new String[]{"load"}, defaults));
+    }
+
+    @Test
     void rejectsUnknownSubcommandAndMalformedNumbers() {
         assertThrows(IllegalArgumentException.class,
                 () -> DungeonCommandParser.parse(new String[]{"remove"}, defaults));

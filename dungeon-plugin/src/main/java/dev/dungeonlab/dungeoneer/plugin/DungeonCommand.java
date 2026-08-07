@@ -2,6 +2,7 @@ package dev.dungeonlab.dungeoneer.plugin;
 
 import dev.dungeonlab.dungeoneer.core.generator.DungeonSpec;
 import dev.dungeonlab.dungeoneer.core.model.DungeonConfig;
+import dev.dungeonlab.dungeoneer.core.compiled.LoadedSpec;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -23,16 +24,18 @@ public final class DungeonCommand implements CommandExecutor, TabCompleter {
     private final BlueprintPaster paster;
     private final DungeonContentApplier content;
     private final DungeonRegistry registry;
+    private final CompiledSpecRegistry compiledSpecs;
     private final AtomicBoolean busy = new AtomicBoolean();
 
     public DungeonCommand(DungeoneerPlugin plugin, GenerationService generation,
                           BlueprintPaster paster, DungeonContentApplier content,
-                          DungeonRegistry registry) {
+                          DungeonRegistry registry, CompiledSpecRegistry compiledSpecs) {
         this.plugin = plugin;
         this.generation = generation;
         this.paster = paster;
         this.content = content;
         this.registry = registry;
+        this.compiledSpecs = compiledSpecs;
     }
 
     @Override
@@ -46,11 +49,17 @@ public final class DungeonCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(ChatColor.RED + "A player must anchor the dungeon generation.");
             return true;
         }
+
         final DungeonCommandParser.Request request;
-        final DungeonConfig config;
+        final java.util.concurrent.CompletableFuture<DungeonSpec> future;
         try {
             request = DungeonCommandParser.parse(args, plugin.settings());
-            config = request.toConfig(plugin.settings());
+            if (request.kind() == DungeonCommandParser.Kind.LOAD) {
+                LoadedSpec loaded = compiledSpecs.load(request.name());
+                future = generation.generate(loaded);
+            } else {
+                future = generation.generate(request.toConfig(plugin.settings()));
+            }
         } catch (RuntimeException exception) {
             sender.sendMessage(ChatColor.RED + exception.getMessage());
             return true;
@@ -62,7 +71,7 @@ public final class DungeonCommand implements CommandExecutor, TabCompleter {
 
         Location origin = player.getLocation().getBlock().getLocation();
         sender.sendMessage(ChatColor.GRAY + "Generating dungeon off-thread...");
-        generation.generate(config).whenComplete((spec, error) ->
+        future.whenComplete((spec, error) ->
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (error != null) {
                         busy.set(false);
@@ -86,7 +95,13 @@ public final class DungeonCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return List.of("generate", "info");
+        if (args.length == 1) return List.of("generate", "load", "info");
+        if (args.length == 2 && args[0].equalsIgnoreCase("load")) {
+            String prefix = args[1].toLowerCase(java.util.Locale.ROOT);
+            return compiledSpecs.names().stream()
+                    .filter(name -> name.toLowerCase(java.util.Locale.ROOT).startsWith(prefix))
+                    .toList();
+        }
         return new ArrayList<>();
     }
 

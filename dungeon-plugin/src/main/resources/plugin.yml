@@ -7,7 +7,7 @@ description: Deterministic graph-first 3D dungeon generator
 commands:
   dungeon:
     description: Generate and inspect dungeons
-    usage: /dungeon <generate|info>
+    usage: /dungeon <generate|load|info>
     permission: dungeoneer.use
 permissions:
   dungeoneer.use:

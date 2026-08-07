@@ -3,6 +3,7 @@ package dev.dungeonlab.dungeoneer.plugin;
 import dev.dungeonlab.dungeoneer.core.generator.DungeonGenerator;
 import dev.dungeonlab.dungeoneer.core.generator.DungeonSpec;
 import dev.dungeonlab.dungeoneer.core.model.DungeonConfig;
+import dev.dungeonlab.dungeoneer.core.compiled.LoadedSpec;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +30,10 @@ public final class GenerationService implements AutoCloseable {
 
     public CompletableFuture<DungeonSpec> generate(DungeonConfig config) {
         return CompletableFuture.supplyAsync(() -> generator.generate(config), executor);
+    }
+
+    public CompletableFuture<DungeonSpec> generate(LoadedSpec spec) {
+        return CompletableFuture.supplyAsync(() -> generator.generate(spec), executor);
     }
 
     @Override
