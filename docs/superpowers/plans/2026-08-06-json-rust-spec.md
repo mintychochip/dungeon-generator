@@ -28,10 +28,9 @@ dungeon-compiler/Cargo.toml                       (new)
 dungeon-compiler/src/main.rs                      (new — CLI)
 dungeon-compiler/src/{lib.rs,model.rs,validate.rs,normalize.rs,vocab.rs}   (new)
 dungeon-compiler/tests/compiler_tests.rs          (new — cargo tests)
-dungeon-defs/tower_of_trials.json                 (new — sample dungeon, shipped in jar)
-dungeon-defs/classic_param.json                   (new — sample parameter-mode def)
+dungeon-plugin/src/main/resources/dungeons-src/{tower_of_trials,classic_param}.json  (new — source resources)
 buildSrc/build.gradle.kts                         (new)
-buildSrc/src/main/groovy/dungeoneer.rust-compile.gradle  (new — custom task)
+buildSrc/src/main/java/dungeoneer/RustCompilePlugin.java (new — custom task)
 dungeon-core/src/main/java/dev/dungeonlab/dungeoneer/core/compiled/
   Vocabulary.java                                 (new)
   LoadedSpec.java                                 (new)
@@ -46,7 +45,7 @@ dungeon-core/src/test/java/dev/dungeonlab/dungeoneer/core/compiled/
   ExplicitGraphBuilderTest.java                   (new)
   ContentSpecAdapterTest.java                     (new)
 dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/DungeonCommand.java  (modify — add load subcommand)
-dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/SpecExporter.java   (new — registry exposes compiled spec for /dungeon info)
+dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/CompiledSpecRegistry.java (new — registry exposes compiled specs)
 dungeon-plugin/src/main/resources/plugin.yml      (modify — extend usage string)
 dungeon-plugin/src/test/java/dev/dungeonlab/dungeoneer/plugin/DungeonCommandParserTest.java  (modify — load parsing)
 docs/superpowers/specs/2026-08-06-json-rust-spec-design.md  (committed — the spec)
@@ -80,7 +79,7 @@ Copy every base id from `dungeon-core/.../model/BlockKinds.all()` verbatim (air,
 
 - [ ] **Step 2: Verify against the Java enums**
 
-Run: `grep -c '"' vocab.json` and visually compare counts with the enums. Expected: 54 blocks, 15 archetypes, 10 roles, 4 edgeTypes, 6 decorationTypes, 9 entities — and `python3 -m json.tool vocab.json > /dev/null` exits 0 (valid JSON).
+Run: `python3 -m json.tool vocab.json > /dev/null` and compare the authoritative lists. Expected: 55 blocks, 15 archetypes, 10 roles, 4 edgeTypes, 6 decorationTypes, 9 entities.
 
 ---
 
@@ -374,8 +373,7 @@ git commit -m "feat(compiler): Rust CLI validates and normalizes dungeon JSON ag
 
 **Interfaces:**
 - Consumes: `lib::compile`, `Vocab::load`.
-- Produces: CLI binary `dungeon-compiler` — args `<defs-dir> [-o <specs-dir>]` (defaults: input `dungeon-defs`, output `build/compiled-specs`).
-
+- Produces: CLI binary `dungeon-compiler` — args `<defs-dir> [-o <specs-dir>]`; Gradle passes `dungeon-plugin/src/main/resources/dungeons-src` and emits to `build/generated-resources/dungeons`.
 - [ ] **Step 1: Write `main.rs`**
 
 ```rust
@@ -436,9 +434,9 @@ fn main() {
 }
 ```
 
-- [ ] **Step 2: End-to-end CLI test** — create `dungeon-defs/tower_of_trials.json` and `dungeon-defs/classic_param.json` (sample defs, valid for both modes — see Task 8 for the exact files; here place minimal valid samples):
+- [ ] **Step 2: End-to-end CLI test** — compile the source definitions in `dungeon-plugin/src/main/resources/dungeons-src/` (the resource source set).
 
-`dungeon-defs/tower_of_trials.json` (explicit):
+`dungeon-plugin/src/main/resources/dungeons-src/tower_of_trials.json` (explicit):
 ```json
 {
   "spec": 1,
@@ -463,7 +461,7 @@ fn main() {
   }
 }
 ```
-`dungeon-defs/classic_param.json` (parameter):
+`dungeon-plugin/src/main/resources/dungeons-src/classic_param.json` (parameter):
 ```json
 {
   "spec": 1,
@@ -478,15 +476,15 @@ fn main() {
 Run:
 ```bash
 cd /home/jlo/dev/dungeon-generator
-mkdir -p dungeon-defs build
-cargo run --release --manifest-path dungeon-compiler/Cargo.toml -- dungeon-defs -o build/compiled-specs
+mkdir -p build/compiled-specs
+cargo run --release --manifest-path dungeon-compiler/Cargo.toml -- dungeon-plugin/src/main/resources/dungeons-src -o build/compiled-specs
 ```
 Expected: prints `compiled tower_of_trials`, `compiled classic_param`; `build/compiled-specs/` contains `tower_of_trials.dspec` and `classic_param.dspec`; both valid JSON.
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add dungeon-defs dungeon-compiler/src/main.rs build/compiled-specs
+git add dungeon-plugin/src/main/resources/dungeons-src dungeon-compiler/src/main.rs
 git commit -m "feat(compiler): CLI compiles dungeon JSON to canonical dspecs"
 ```
 
@@ -494,13 +492,12 @@ git commit -m "feat(compiler): CLI compiles dungeon JSON to canonical dspecs"
 
 ### Task 5: Gradle plugin wiring Rust CLI into processResources
 
-**Files:**
+- **Files:**
 - Create: `buildSrc/build.gradle.kts`
-- Create: `buildSrc/src/main/groovy/dungeoneer.rust-compile.gradle`
+- Create: `buildSrc/src/main/java/dungeoneer/RustCompilePlugin.java`
 - Modify: `dungeon-plugin/build.gradle.kts`
-
 **Interfaces:**
-- Produces: task `compileDungeonSpecs` — depends on `dungeon-compiler` build (runs `cargo run --release`), inputs `dungeon-defs/*.json`, outputs `.dspec` files into `dungeon-plugin/build/resources/main/dungeons/` before `processResources`.
+- Produces: task `compileDungeonSpecs` — depends on the Rust compiler inputs, compiles `dungeon-plugin/src/main/resources/dungeons-src/*.json`, emits to `build/generated-resources/dungeons`, and adds outputs under `dungeons/` during `processResources`.
 
 - [ ] **Step 1: Write `buildSrc/build.gradle.kts`**
 
@@ -524,27 +521,30 @@ gradlePlugin {
 }
 ```
 
-- [ ] **Step 2: Write `buildSrc/src/main/groovy/dungeoneer.rust-compile.gradle`**
+- [ ] **Step 2: Write `buildSrc/src/main/java/dungeoneer/RustCompilePlugin.java`** (plain Java):
 
-```groovy
-// Wires the Rust compiler into the build. Requires `cargo` on PATH (build-time only).
-def defsDir = rootProject.file("dungeon-defs")
-def outDir = project.layout.buildDirectory.dir("resources/main/dungeons")
-
-def cargo = providers.environmentVariable("CARGO").orElse("cargo").get()
-
-tasks.register("compileDungeonSpecs", Exec) {
-    workingDir rootProject.projectDir
-    commandLine cargo, "run", "--release", "--manifest-path",
-            rootProject.file("dungeon-compiler/Cargo.toml").absolutePath,
-            defsDir.absolutePath, "-o", outDir.get().asFile.absolutePath
-    inputs.files(fileTree(defsDir) { include "*.json" })
-    outputs.dir(outDir)
-    doFirst { outDir.get().asFile.mkdirs() }
-}
-
-tasks.named("processResources") {
-    dependsOn tasks.named("compileDungeonSpecs")
+```java
+public class RustCompilePlugin implements Plugin<Project> {
+    @Override public void apply(Project project) {
+        File defs = project.getRootProject().file(
+                "dungeon-plugin/src/main/resources/dungeons-src");
+        File out = project.getLayout().getBuildDirectory()
+                .dir("generated-resources/dungeons").get().getAsFile();
+        TaskProvider<Exec> compile = project.getTasks().register("compileDungeonSpecs", Exec.class, task -> {
+            task.commandLine("cargo", "run", "--release", "--manifest-path",
+                    project.getRootProject().file("dungeon-compiler/Cargo.toml").getAbsolutePath(),
+                    defs.getAbsolutePath(), "-o", out.getAbsolutePath());
+            task.getInputs().files(project.fileTree(defs));
+            task.getInputs().dir(project.getRootProject().file("dungeon-compiler/src"));
+            task.getInputs().file(project.getRootProject().file("vocab.json"));
+            task.getOutputs().dir(out);
+        });
+        project.getTasks().named("processResources", ProcessResources.class, task -> {
+            task.dependsOn(compile);
+            task.exclude("dungeons-src/**");
+            task.from(out, spec -> spec.into("dungeons"));
+        });
+    }
 }
 ```
 
@@ -798,21 +798,21 @@ git commit -m "feat(core): explicit-spec graph builder, content adapter, and gen
 ### Task 8: Sample dungeon definitions (shipped)
 
 **Files:**
-- Create: `dungeon-defs/tower_of_trials.json` (explicit)
-- Create: `dungeon-defs/classic_param.json` (parameter)
+- Create: `dungeon-plugin/src/main/resources/dungeons-src/tower_of_trials.json` (explicit)
+- Create: `dungeon-plugin/src/main/resources/dungeons-src/classic_param.json` (parameter)
 - (These already exist from Task 4 Step 2; verify they compile through the full pipeline.)
 
 **Interfaces:**
 - Consumes: nothing.
 - Produces: two `.dspec` files bundled into `dungeon-plugin` resources (via Task 5), verified by a Java test that loads them through `SpecLoader` + `DungeonGenerator.generate`.
 
-- [ ] **Step 1: Verify both defs compile through the full pipeline** — add `dungeon-core/src/test/java/dev/dungeonlab/dungeoneer/core/compiled/EndToEndSpecTest.java` that loads `/dungeons/tower_of_trials.dspec` and `/dungeons/classic_param.dspec` from the **core test classpath** (copy them into `dungeon-core/src/test/resources/dungeons/` in a `copy` step, or wire `processTestResources` to depend on the compile task), runs `DungeonGenerator.generate(LoadedSpec)`, and asserts the resulting `DungeonSpec` is non-empty (blueprint `nonAirCount() > 0`), deterministic across two runs, and `GraphValidator`-solvable.
+- [ ] **Step 1: Verify both defs compile through the full pipeline** — use `dungeon-plugin/src/test/java/dev/dungeonlab/dungeoneer/plugin/CompiledSpecGenerationTest.java` to load `/dungeons/tower_of_trials.dspec` and `/dungeons/classic_param.dspec` from the plugin test classpath, run `DungeonGenerator.generate(LoadedSpec)`, and assert non-empty/deterministic blueprints plus authored content.
 
 - [ ] **Step 2: Test + commit**
 
 ```bash
 ./gradlew :dungeon-core:test
-git add dungeon-defs dungeon-core/src/test/resources
+git add dungeon-plugin/src/main/resources/dungeons-src dungeon-plugin/src/test/java/dev/dungeonlab/dungeoneer/plugin/CompiledSpecGenerationTest.java
 git commit -m "test(core): end-to-end compiled-spec generation"
 ```
 
@@ -823,7 +823,7 @@ git commit -m "test(core): end-to-end compiled-spec generation"
 **Files:**
 - Modify: `dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/DungeonCommand.java`
 - Modify: `dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/DungeonCommandParser.java`
-- Create: `dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/SpecExporter.java` (optional — registry tracks compiled specs for `/dungeon info`)
+- Create: `dungeon-plugin/src/main/java/dev/dungeonlab/dungeoneer/plugin/CompiledSpecRegistry.java` (registry tracks compiled specs for `/dungeon info` and `/dungeon load`)
 - Modify: `dungeon-plugin/src/main/resources/plugin.yml` (usage string)
 - Modify: `dungeon-plugin/src/test/java/dev/dungeonlab/dungeoneer/plugin/DungeonCommandParserTest.java`
 

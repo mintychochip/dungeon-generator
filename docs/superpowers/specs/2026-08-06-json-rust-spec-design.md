@@ -19,7 +19,7 @@ Refactor Dungeoneer so dungeons can be **defined semantically in JSON** — a du
 The pipeline becomes:
 
 ```
-dungeon-defs/*.json        authored definitions (resources)
+dungeon-plugin/src/main/resources/dungeons-src/*.json  authored definitions (resources)
    │ Rust compiler CLI (invoked by a custom Gradle plugin, build-time)
    ▼
 *.dspec                   canonical normalized spec (JSON)
@@ -49,7 +49,7 @@ dungeon-plugin paste + content application (existing runtime)
 Three build units, each independently testable:
 
 ```
-dungeon-defs/        JSON dungeon definitions (shipped as resources)
+dungeon-plugin/src/main/resources/dungeons-src/  JSON dungeon definitions (resource source set)
 dungeon-compiler/    Rust crate — validate + normalize JSON → canonical spec
 dungeon-core/        Java — existing pipeline + new compiled-spec adapter
 dungeon-plugin/      Paper adapter — /dungeon load <name>, paste, content
