@@ -1,71 +1,200 @@
 package dev.dungeonlab.dungeoneer.core.spatial;
 
 import dev.dungeonlab.dungeoneer.core.archetype.Archetype;
+import dev.dungeonlab.dungeoneer.core.graph.GraphEdge;
 import dev.dungeonlab.dungeoneer.core.graph.GraphNode;
 import dev.dungeonlab.dungeoneer.core.graph.ProgressionGraph;
 import dev.dungeonlab.dungeoneer.core.model.DungeonConfig;
+import dev.dungeonlab.dungeoneer.core.tile.TileCatalog;
+import dev.dungeonlab.dungeoneer.core.tile.TileDefinition;
+import dev.dungeonlab.dungeoneer.core.tile.TileFacing;
+import dev.dungeonlab.dungeoneer.core.spatial.TilePlacement;
+import dev.dungeonlab.dungeoneer.core.tile.TilePort;
+import dev.dungeonlab.dungeoneer.core.tile.TileRotation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 
 /**
- * Places every graph node as an axis-aligned {@link RoomVolume} inside the
- * dungeon footprint. Strategy: reserve vertical shaft columns first (one per
- * floor transition), then place rooms largest-first per floor at jittered
- * random positions, rejecting anything that collides with rooms already on
- * that floor (including a corridor {@link #MARGIN}) or with shafts. Sizes
- * shrink adaptively until everything fits; a final scanline sweep at minimum
- * size guarantees placement. Deterministic for a given {@link Random}.
+ * Places authored structure tiles inside the dungeon footprint.
+ *
+ * <p>The solver never invents a room shape. It selects a manifest tile whose
+ * role, height, rotation, and port count satisfy the graph, then searches
+ * deterministic candidate origins while reserving each tile's declared
+ * clearance. Candidate origins adjacent to already placed graph neighbors are
+ * tried first so compatible ports have a short connection; scanline candidates
+ * provide the complete fallback search. Placement is recursive, so a later
+ * constraint can backtrack over an earlier tile choice.</p>
  */
 public final class FloorPlanner {
-
-    /** Free blocks required around every room so corridors can route. */
-    public static final int MARGIN = 3;
-    public static final int MIN_ROOM_SIDE = 5;
-    public static final int MIN_INTERIOR_HEIGHT = 5;
-    private static final int MAX_ROOM_SIDE = 40;
+    /** Retained as the minimum corridor breathing room around authored tiles. */
+    public static final int MARGIN = 1;
     private static final int SHAFT_SIDE = 8;
     private static final int SHAFT_GAP = 2;
-    private static final int MAX_POSITION_ATTEMPTS = 300;
-    private static final int MAX_SHRINK_ROUNDS = 5;
-    private static final double SHRINK_FACTOR = 0.82;
+    private static final int MAX_CANDIDATES_PER_OPTION = 8_192;
+    private static final int MAX_SEARCH_STEPS = 250_000;
 
     private final Random random;
     private final DungeonConfig config;
 
     public FloorPlanner(Random random, DungeonConfig config) {
         this.random = random;
-        this.config = config;
+        this.config = config.validate();
     }
 
-    public FloorPlan plan(ProgressionGraph graph, Map<Integer, Archetype> archetypes) {
+    public FloorPlan plan(ProgressionGraph graph, TileCatalog catalog,
+                          Map<Integer, Archetype> archetypes) {
+        Objects.requireNonNull(graph, "graph");
+        Objects.requireNonNull(catalog, "catalog");
+        Objects.requireNonNull(archetypes, "archetypes");
+        if (archetypes.size() != graph.nodes().size()) {
+            throw new IllegalStateException("archetype map must cover every graph node: "
+                    + archetypes.size() + " archetypes for " + graph.nodes().size() + " nodes");
+        }
         List<Rect> shafts = placeShafts();
-        List<RoomVolume> rooms = new ArrayList<>();
-
         List<GraphNode> ordered = new ArrayList<>(graph.nodes());
-        Comparator<GraphNode> byAreaDesc = Comparator.comparingDouble(
-                (GraphNode n) -> archetypes.get(n.id()).areaFactor()).reversed();
         ordered.sort(Comparator.comparingInt(GraphNode::floor)
-                .thenComparing(byAreaDesc)
+                .thenComparing(Comparator.comparingInt((GraphNode node) -> degree(graph, node.id())).reversed())
                 .thenComparingInt(GraphNode::id));
 
-        for (GraphNode node : ordered) {
-            Archetype archetype = archetypes.get(node.id());
-            int roomsOnFloor = (int) rooms.stream().filter(r -> r.floor() == node.floor()).count() + 1;
-            Rect rect = placeRoom(node.floor(), archetype, roomsOnFloor, rooms, shafts);
-            int interior = interiorHeight(archetype, node.depth());
-            rooms.add(new RoomVolume(node.id(), node.role(), archetype, rect, node.floor(), interior));
+        List<TilePlacement> placed = new ArrayList<>();
+        SearchBudget budget = new SearchBudget(MAX_SEARCH_STEPS);
+        if (!placeRecursively(0, ordered, graph, catalog, archetypes, shafts, placed, budget)) {
+            if (budget.exhausted()) {
+                throw new IllegalStateException("tileset " + catalog.id()
+                        + " exceeded the bounded placement search budget");
+            }
+            throw new IllegalStateException("tileset " + catalog.id()
+                    + " cannot place all graph nodes inside " + config.width() + "x" + config.length());
         }
-        return new FloorPlan(rooms, shafts);
+        return new FloorPlan(placed, shafts);
+    }
+
+    private boolean placeRecursively(int index, List<GraphNode> ordered, ProgressionGraph graph,
+                                     TileCatalog catalog, Map<Integer, Archetype> archetypes,
+                                     List<Rect> shafts,
+                                     List<TilePlacement> placed, SearchBudget budget) {
+        if (index == ordered.size()) return true;
+        GraphNode node = ordered.get(index);
+        List<PlacementOption> options = options(node, graph, catalog, archetypes);
+        for (PlacementOption option : options) {
+            int candidateCount = 0;
+            for (Rect rect : candidateRects(node, option, graph, placed)) {
+                if (++candidateCount > MAX_CANDIDATES_PER_OPTION || !budget.consume()) return false;
+                if (!isClear(node.floor(), rect, option.tile(), placed, shafts)) continue;
+                TilePlacement placement = new TilePlacement(
+                        node.id(), node.role(), option.archetype(), option.tile(),
+                        rect, node.floor(), option.rotation());
+                placed.add(placement);
+                if (placeRecursively(index + 1, ordered, graph, catalog, archetypes,
+                        shafts, placed, budget)) return true;
+                placed.remove(placed.size() - 1);
+            }
+        }
+        return false;
+    }
+
+    private List<PlacementOption> options(GraphNode node, ProgressionGraph graph, TileCatalog catalog,
+                                          Map<Integer, Archetype> archetypes) {
+        int requiredPorts = degree(graph, node.id());
+        Archetype archetype = Objects.requireNonNull(
+                archetypes.get(node.id()), "no archetype for node " + node.id());
+        List<PlacementOption> options = new ArrayList<>();
+        for (TileDefinition tile : catalog.candidates(node.role(), archetype)) {
+            if (tile.height() > config.floorHeight()) continue;
+            if (tile.ports().size() < requiredPorts) continue;
+            List<TileRotation> rotations = tile.rotations().stream()
+                    .sorted(Comparator.comparingInt(Enum::ordinal))
+                    .toList();
+            for (TileRotation rotation : rotations) {
+                int width = rotation.width(tile.width(), tile.length());
+                int length = rotation.length(tile.width(), tile.length());
+                if (width <= config.width() && length <= config.length()) {
+                    options.add(new PlacementOption(archetype, tile, rotation));
+                }
+            }
+        }
+        if (options.isEmpty()) {
+            throw new IllegalStateException("no compatible tile in " + catalog.id()
+                    + " for node " + node.id() + " role=" + node.role()
+                    + " archetype=" + archetype
+                    + " degree=" + requiredPorts);
+        }
+        return options;
+    }
+
+    private List<Rect> candidateRects(GraphNode node, PlacementOption option,
+                                      ProgressionGraph graph, List<TilePlacement> placed) {
+        int width = option.rotation().width(option.tile().width(), option.tile().length());
+        int length = option.rotation().length(option.tile().width(), option.tile().length());
+        Set<Rect> candidates = new LinkedHashSet<>();
+        int xMin = MARGIN;
+        int zMin = MARGIN;
+        int xMax = config.width() - width - MARGIN;
+        int zMax = config.length() - length - MARGIN;
+        int xPitch = width + 2 * Math.max(MARGIN, option.tile().clearance());
+        int zPitch = length + 2 * Math.max(MARGIN, option.tile().clearance());
+
+        boolean snapped = false;
+        for (GraphEdge edge : graph.adjacency().getOrDefault(node.id(), List.of())) {
+            TilePlacement neighbor = findPlaced(placed, edge.to());
+            if (neighbor == null || neighbor.floor() != node.floor()) continue;
+            for (TilePlacement.PlacedPort neighborPort : neighbor.ports(config.floorHeight())) {
+                for (TilePort port : option.tile().ports()) {
+                    TilePort.Position local = port.transform(
+                            option.rotation(), option.tile().width(), option.tile().length());
+                    if (local.facing() != neighborPort.facing().opposite()) continue;
+                    int gap = Math.max(1, neighbor.tile().clearance() + option.tile().clearance() + 1);
+                    int targetX = neighborPort.x() + neighborPort.facing().dx() * gap;
+                    int targetZ = neighborPort.z() + neighborPort.facing().dz() * gap;
+                    candidates.add(new Rect(targetX - local.x(), targetZ - local.z(), width, length));
+                    snapped = true;
+                }
+            }
+        }
+        if (!snapped && xMax >= xMin && zMax >= zMin) {
+            candidates.add(new Rect(
+                    Math.max(xMin, (config.width() - width) / 2),
+                    Math.max(zMin, (config.length() - length) / 2),
+                    width, length));
+        }
+
+        if (xMax >= xMin && zMax >= zMin) {
+            for (int z = zMin; z <= zMax && candidates.size() < MAX_CANDIDATES_PER_OPTION; z += zPitch) {
+                for (int x = xMin; x <= xMax && candidates.size() < MAX_CANDIDATES_PER_OPTION; x += xPitch) {
+                    candidates.add(new Rect(x, z, width, length));
+                }
+            }
+        }
+
+        for (int z = 0; z + length <= config.length() && candidates.size() < MAX_CANDIDATES_PER_OPTION; z++) {
+            for (int x = 0; x + width <= config.width() && candidates.size() < MAX_CANDIDATES_PER_OPTION; x++) {
+                candidates.add(new Rect(x, z, width, length));
+            }
+        }
+        return List.copyOf(candidates);
+    }
+
+    private TilePlacement findPlaced(List<TilePlacement> placed, int nodeId) {
+        for (TilePlacement placement : placed) {
+            if (placement.nodeId() == nodeId) return placement;
+        }
+        return null;
     }
 
     private List<Rect> placeShafts() {
         List<Rect> shafts = new ArrayList<>();
+        if (config.floors() < 2) return shafts;
+        Rect tower = findShaftPosition(List.of());
         for (int transition = 0; transition < config.floors() - 1; transition++) {
-            shafts.add(findShaftPosition(shafts));
+            shafts.add(tower);
         }
         return shafts;
     }
@@ -76,17 +205,12 @@ public final class FloorPlanner {
                     random.nextInt(Math.max(1, config.width() - SHAFT_SIDE + 1)),
                     random.nextInt(Math.max(1, config.length() - SHAFT_SIDE + 1)),
                     SHAFT_SIDE, SHAFT_SIDE);
-            if (isShaftClear(candidate, existing)) {
-                return candidate;
-            }
+            if (isShaftClear(candidate, existing)) return candidate;
         }
-        // Deterministic fallback: first free scanline position.
         for (int z = 0; z + SHAFT_SIDE <= config.length(); z++) {
             for (int x = 0; x + SHAFT_SIDE <= config.width(); x++) {
                 Rect candidate = new Rect(x, z, SHAFT_SIDE, SHAFT_SIDE);
-                if (isShaftClear(candidate, existing)) {
-                    return candidate;
-                }
+                if (isShaftClear(candidate, existing)) return candidate;
             }
         }
         throw new IllegalStateException("no space left for a vertical shaft column");
@@ -97,69 +221,46 @@ public final class FloorPlanner {
                 other -> candidate.inflate(SHAFT_GAP).intersects(other.inflate(SHAFT_GAP)));
     }
 
-    private Rect placeRoom(int floor, Archetype archetype, int roomsOnFloor,
-                           List<RoomVolume> placed, List<Rect> shafts) {
-        double side = targetSide(roomsOnFloor, archetype);
-        int width = clampSide((int) Math.round(side * jitter()));
-        int length = clampSide((int) Math.round(side * jitter()));
-
-        for (int round = 0; round <= MAX_SHRINK_ROUNDS; round++) {
-            for (int attempt = 0; attempt < MAX_POSITION_ATTEMPTS; attempt++) {
-                if (width > config.width() || length > config.length()) break;
-                Rect candidate = new Rect(
-                        random.nextInt(config.width() - width + 1),
-                        random.nextInt(config.length() - length + 1),
-                        width, length);
-                if (isClear(floor, candidate, placed, shafts)) {
-                    return candidate;
-                }
-            }
-            width = Math.max(MIN_ROOM_SIDE, (int) (width * SHRINK_FACTOR));
-            length = Math.max(MIN_ROOM_SIDE, (int) (length * SHRINK_FACTOR));
+    private boolean isClear(int floor, Rect candidate, TileDefinition tile,
+                            List<TilePlacement> placed, List<Rect> shafts) {
+        if (candidate.x() < 0 || candidate.z() < 0
+                || candidate.x() + candidate.width() > config.width()
+                || candidate.z() + candidate.length() > config.length()) {
+            return false;
         }
-        // Last resort: exhaustive scanline at minimum size.
-        for (int z = 0; z + MIN_ROOM_SIDE <= config.length(); z++) {
-            for (int x = 0; x + MIN_ROOM_SIDE <= config.width(); x++) {
-                Rect candidate = new Rect(x, z, MIN_ROOM_SIDE, MIN_ROOM_SIDE);
-                if (isClear(floor, candidate, placed, shafts)) {
-                    return candidate;
-                }
-            }
-        }
-        throw new IllegalStateException("failed to place a room on floor " + floor);
-    }
-
-    private double jitter() {
-        return 0.8 + random.nextDouble() * 0.5; // 0.8 .. 1.3
-    }
-
-    private int clampSide(int side) {
-        return Math.max(MIN_ROOM_SIDE, Math.min(MAX_ROOM_SIDE, side));
-    }
-
-    private boolean isClear(int floor, Rect candidate, List<RoomVolume> placed, List<Rect> shafts) {
-        Rect padded = candidate.inflate(MARGIN);
-        for (RoomVolume room : placed) {
-            if (room.floor() == floor && padded.intersects(room.rect().inflate(MARGIN))) {
-                return false;
-            }
+        Rect candidateClearance = candidate.inflate(Math.max(MARGIN, tile.clearance()));
+        for (TilePlacement other : placed) {
+            if (other.floor() != floor) continue;
+            if (candidateClearance.intersects(
+                    other.rect().inflate(Math.max(MARGIN, other.tile().clearance())))) return false;
         }
         for (Rect shaft : shafts) {
-            if (candidate.inflate(SHAFT_GAP).intersects(shaft)) {
-                return false;
-            }
+            if (candidateClearance.intersects(shaft.inflate(SHAFT_GAP))) return false;
         }
         return true;
     }
 
-    private double targetSide(int roomsOnFloor, Archetype archetype) {
-        double base = Math.sqrt((double) config.width() * config.length() / Math.max(4, roomsOnFloor)) * 0.75;
-        return base * Math.sqrt(archetype.areaFactor());
+    private int degree(ProgressionGraph graph, int nodeId) {
+        return graph.adjacency().getOrDefault(nodeId, List.of()).size();
     }
 
-    private int interiorHeight(Archetype archetype, int depth) {
-        int base = 7;
-        int interior = (int) Math.round(base * archetype.heightFactor() * (1 + depth * 0.04));
-        return Math.max(MIN_INTERIOR_HEIGHT, Math.min(interior, config.floorHeight() - 2));
+    private static final class SearchBudget {
+        private int remaining;
+
+        private SearchBudget(int maximum) {
+            this.remaining = maximum;
+        }
+
+        private boolean consume() {
+            if (remaining == 0) return false;
+            remaining--;
+            return true;
+        }
+
+        private boolean exhausted() {
+            return remaining == 0;
+        }
+    }
+    private record PlacementOption(Archetype archetype, TileDefinition tile, TileRotation rotation) {
     }
 }
