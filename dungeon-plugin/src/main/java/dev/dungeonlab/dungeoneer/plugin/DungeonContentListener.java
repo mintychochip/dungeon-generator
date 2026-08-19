@@ -1,6 +1,5 @@
 package dev.dungeonlab.dungeoneer.plugin;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
@@ -57,12 +56,7 @@ public final class DungeonContentListener implements Listener {
         if (event.getClickedBlock().getBlockData() instanceof Openable openable) {
             openable.setOpen(true);
             event.getClickedBlock().setBlockData(openable, false);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (event.getClickedBlock().getBlockData() instanceof Openable closeable) {
-                    closeable.setOpen(false);
-                    event.getClickedBlock().setBlockData(closeable, false);
-                }
-            }, 40L);
+            lockedDoors.remove(key(event.getClickedBlock().getLocation()));
         }
     }
 
