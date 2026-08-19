@@ -1,22 +1,41 @@
 {
   "spec": 1,
   "mode": "explicit",
-  "layout": { "floors": 1, "floorHeight": 48, "width": 192, "length": 192 },
+  "tileset": "debug",
+  "layout": { "floors": 2, "floorHeight": 16, "width": 192, "length": 192 },
   "nodes": [
-    { "id": 0, "role": "entrance", "floor": 0 },
-    { "id": 1, "role": "hub", "floor": 0 },
-    { "id": 2, "role": "miniboss", "floor": 0, "keyId": "key_miniboss" },
-    { "id": 3, "role": "boss", "floor": 0 }
+    { "id": 0, "role": "entrance", "floor": 0, "archetype": "entrance_hall" },
+    { "id": 1, "role": "hub", "floor": 0, "archetype": "hub_hall" },
+    { "id": 2, "role": "combat", "floor": 0, "archetype": "combat_hall" },
+    { "id": 3, "role": "miniboss", "floor": 0, "keyId": "key_miniboss", "archetype": "miniboss_chamber" },
+    { "id": 4, "role": "checkpoint", "floor": 1, "archetype": "checkpoint_hall" },
+    { "id": 5, "role": "puzzle", "floor": 1, "keyId": "key_puzzle", "archetype": "puzzle_hall" },
+    { "id": 6, "role": "treasure", "floor": 1, "archetype": "treasure_vault" },
+    { "id": 7, "role": "boss", "floor": 1, "archetype": "boss_arena" }
   ],
   "edges": [
     { "from": 0, "to": 1, "type": "path" },
     { "from": 1, "to": 2, "type": "path" },
-    { "from": 2, "to": 3, "type": "locked", "requiredKey": "key_miniboss" }
+    { "from": 2, "to": 3, "type": "path" },
+    { "from": 3, "to": 4, "type": "path" },
+    { "from": 4, "to": 5, "type": "path" },
+    { "from": 5, "to": 6, "type": "locked", "requiredKey": "key_puzzle" },
+    { "from": 4, "to": 7, "type": "locked", "requiredKey": "key_miniboss" }
   ],
   "content": {
     "rooms": {
       "2": {
+        "spawners": [{ "entity": "skeleton", "count": 2 }]
+      },
+      "3": {
         "spawners": [{ "entity": "wither_skeleton", "count": 2 }],
+        "chests": [{ "lootTable": "dungeoneer/miniboss" }]
+      },
+      "6": {
+        "chests": [{ "lootTable": "dungeoneer/treasure" }]
+      },
+      "7": {
+        "spawners": [{ "entity": "blaze", "count": 2 }],
         "chests": [{ "lootTable": "dungeoneer/boss" }]
       }
     }

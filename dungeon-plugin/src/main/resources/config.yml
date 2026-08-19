@@ -1,10 +1,15 @@
 width: 256
 length: 256
 floors: 1
-floor-height: 48
+floor-height: 16
 seed: 0
-blocks-per-tick: 2048
+# Max blocks written per scheduler tick during infrastructure paste; each
+# authored structure tile is written whole, so it must not exceed this budget.
+blocks-per-tick: 8192
+tileset: debug
 style:
   structured: 0.7
   vertical: 0.2
   cavern: 0.1
+match-max-players: 4
+match-timeout-seconds: 60

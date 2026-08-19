@@ -21,10 +21,10 @@ class CompiledSpecGenerationTest {
         LoadedSpec parameter = registry.load("classic_param");
         LoadedSpec explicit = registry.load("tower_of_trials");
 
-        DungeonSpec parameterA = generator.generate(parameter);
-        DungeonSpec parameterB = generator.generate(parameter);
-        DungeonSpec explicitA = generator.generate(explicit);
-        DungeonSpec explicitB = generator.generate(explicit);
+        DungeonSpec parameterA = generator.generate(parameter, TestCatalogs.debug());
+        DungeonSpec parameterB = generator.generate(parameter, TestCatalogs.debug());
+        DungeonSpec explicitA = generator.generate(explicit, TestCatalogs.debug());
+        DungeonSpec explicitB = generator.generate(explicit, TestCatalogs.debug());
 
         assertTrue(parameterA.blueprint().nonAirCount() > 0);
         assertTrue(explicitA.blueprint().nonAirCount() > 0);
@@ -34,5 +34,12 @@ class CompiledSpecGenerationTest {
                 .anyMatch(entry -> "wither_skeleton".equals(entry.data().get("entity"))));
         assertTrue(explicitA.decorations().ofType(DecorationType.LOOT_CHEST).stream()
                 .anyMatch(entry -> "dungeoneer/boss".equals(entry.data().get("loot_table"))));
+        assertEquals(2, explicitA.config().floors());
+        assertTrue(explicitA.floorPlan().tiles().stream()
+                .anyMatch(tile -> "boss_arena".equals(tile.tile().id())));
+        assertTrue(explicitA.floorPlan().tiles().stream()
+                .anyMatch(tile -> "entrance_hall".equals(tile.tile().id())));
+        assertTrue(parameterA.floorPlan().tiles().stream().map(tile -> tile.tile().id()).distinct().count() > 1,
+                "parameter dungeon must pick more than one structure tile");
     }
 }
