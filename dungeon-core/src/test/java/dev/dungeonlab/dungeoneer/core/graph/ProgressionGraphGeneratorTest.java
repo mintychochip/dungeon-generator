@@ -159,6 +159,94 @@ final class ProgressionGraphGeneratorTest {
                 () -> new ProgressionGraphGenerator(new Random(0), 7, 1));
     }
 
+    @Test
+    void criticalPathGrowsWithNodeBudget() {
+        int shortPath = pathAndLockDistance(generate(7, 8, 1));
+        int longPath = pathAndLockDistance(generate(7, 24, 1));
+        assertEquals(5, shortPath, "minimum dungeon keeps a 6-room spine");
+        assertTrue(longPath > shortPath,
+                "budget 24 must insert extra spine rooms, got " + longPath + " vs " + shortPath);
+        assertEquals(24, generate(7, 24, 1).nodes().size());
+    }
+
+    @Test
+    void puzzleGatesAtLeastOneTreasureWhenBothExist() {
+        for (long seed = 0; seed < 200; seed++) {
+            ProgressionGraph graph = generate(seed, 12, 1);
+            boolean hasPuzzle = graph.nodes().stream().anyMatch(n -> n.role() == Role.PUZZLE);
+            boolean hasTreasure = graph.nodes().stream().anyMatch(n -> n.role() == Role.TREASURE);
+            if (!hasPuzzle || !hasTreasure) continue;
+            boolean gated = graph.edges().stream().anyMatch(edge ->
+                    edge.type() == EdgeType.LOCKED
+                            && ProgressionGraphGenerator.PUZZLE_KEY.equals(edge.requiredKey())
+                            && graph.node(edge.to()).role() == Role.TREASURE);
+            assertTrue(gated, "seed=" + seed + " puzzle+treasure must lock at least one vault");
+        }
+    }
+
+    @Test
+    void loopsAndShortcutsNeverBypassLockedDestinations() {
+        for (long seed = 0; seed < 200; seed++) {
+            ProgressionGraph graph = new ProgressionGraphGenerator(
+                    new Random(seed), 16, 1, 2, 1).generate();
+            GraphValidator.validateOrThrow(graph);
+            for (GraphEdge locked : graph.edges()) {
+                if (locked.type() != EdgeType.LOCKED) continue;
+                assertFalse(reachableWithoutAnyKey(graph, locked.to()),
+                        "seed=" + seed + " locked dest " + locked.to() + " reachable without keys");
+            }
+        }
+    }
+
+    @Test
+    void twoFloorSpinePutsMoreThanTheBossUpstairs() {
+        ProgressionGraph graph = generate(42, 12, 2);
+        assertEquals(1, graph.node(graph.bossId()).floor());
+        assertEquals(1, graph.nodes().stream()
+                .filter(n -> n.role() == Role.MINIBOSS).findFirst().orElseThrow().floor(),
+                "miniboss should climb on a 2-floor spine");
+        assertEquals(1, graph.nodes().stream()
+                .filter(n -> n.role() == Role.CHECKPOINT).findFirst().orElseThrow().floor());
+    }
+
+    private static int pathAndLockDistance(ProgressionGraph graph) {
+        int[] dist = new int[graph.nodes().size()];
+        java.util.Arrays.fill(dist, -1);
+        List<Integer> queue = new ArrayList<>();
+        queue.add(graph.entranceId());
+        dist[graph.entranceId()] = 0;
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (dist[edge.to()] == -1) {
+                    dist[edge.to()] = dist[current] + 1;
+                    queue.add(edge.to());
+                }
+            }
+        }
+        return dist[graph.bossId()];
+    }
+
+    private static boolean reachableWithoutAnyKey(ProgressionGraph graph, int target) {
+        boolean[] visited = new boolean[graph.nodes().size()];
+        List<Integer> queue = new ArrayList<>();
+        queue.add(graph.entranceId());
+        visited[graph.entranceId()] = true;
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            if (current == target) return true;
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOCKED) continue;
+                if (!visited[edge.to()]) {
+                    visited[edge.to()] = true;
+                    queue.add(edge.to());
+                }
+            }
+        }
+        return false;
+    }
+
     private static boolean reachableWithoutKey(ProgressionGraph graph, int target, String key) {
         boolean[] visited = new boolean[graph.nodes().size()];
         List<Integer> queue = new ArrayList<>();
