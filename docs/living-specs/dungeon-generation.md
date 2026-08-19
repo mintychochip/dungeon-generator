@@ -46,20 +46,21 @@ Generated dungeons should feel like designed labyrinths: a readable critical pat
 - [x] Lights in every occupied room; doors that stay open and face the hall
 - [x] Showcase `tower_of_trials` as a multi-floor keyed run
 - [x] Second required gate key (`addKeyLock`) and same-key-level designed cycles
+- [x] Named major-cycle grammars (gauntlet / hub-and-wings / split-merge)
+- [x] Style mix drives grammar, not only labels
+- [x] VERTICAL archetypes (`atrium`, `stair_well`)
+- [x] Real loot tables and dispenser traps
 
 ## Next
 
-- [ ] VERTICAL archetypes and intra-floor height
-- [ ] Real loot tables and dispenser traps
 - [ ] Live Paper walkthrough of tower_of_trials
-- [ ] Named major-cycle grammars (gauntlet / hub-and-wings / split-merge)
+- [ ] One-way return valves
+- [ ] Intensity-based key placement (Metazelda)
 
 ## Future
 
-- [ ] One-way return valves; small keys; switch puzzles
+- [ ] Small keys; switch puzzles
 - [ ] Corridor tiles / edge bundling
-- [ ] Style mix drives grammar, not only labels
-- [ ] Intensity-based key placement (Metazelda)
 
 ## Decisions log
 
@@ -67,3 +68,5 @@ Generated dungeons should feel like designed labyrinths: a readable critical pat
 |------|----------|-----|
 | 2026-08-19 | Keep graph-first + NBT tiles; fix policy and catalog | Engine is sound; quality is starved of tiles and placement/lock policy |
 | 2026-08-19 | Apply Metazelda key-levels + GraphDungeonGenerator `addKeyLock` + same-key-level graphify loops | Ingested sources; second required lock is the smallest observable mission-graph change |
+| 2026-08-19 | Named grammars (gauntlet / hub-and-wings / split-merge) selected from style mix | Unexplored major cycles; structured/vertical/cavern now change topology |
+| 2026-08-19 | VERTICAL archetypes plus classpath loot tables and dispenser traps | Remaining Next items the user asked to implement |

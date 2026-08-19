@@ -27,13 +27,13 @@ Notes from external code and articles. Ideas only — this repo does not vendor 
 | **`addKeyLock` grammar** (GraphDungeonGenerator): lock on the path, key on a branch from the node before the lock | Spine is a free PATH until checkpoint→boss | **Apply:** `hub --PATH--> gate-key combat`, first combat `--LOCKED(key_gate)-->` rest of spine |
 | **Keys always before locks by construction** (Metazelda, Shaggy Dev big-keys) | Already true for miniboss/puzzle | Keep; gate key is a hub leaf so it cannot sit behind its own lock |
 | **Graphify only same-precondition rooms** (Metazelda): unconditional extra edges only inside one key-level | Loops are random pairs among non-boss nodes | **Apply:** when `maxLoops >= 1`, always add at least one LOOP whose endpoints share a key-level and have tree distance ≥ 2 |
-| **Major cycle types** (Dormans/Unexplored: 24 cycle templates on two arcs) | Single spine template | **Defer:** pick gauntlet vs hub-and-wings vs split-merge as named grammars |
+| **Major cycle types** (Dormans/Unexplored: 24 cycle templates on two arcs) | `MissionGrammar` gauntlet / hub-and-wings / split-merge | **Applied** (3 templates, style-weighted) |
 | **One-way valves / Door To Before** (Unexplored) | Edges are bidirectional | **Defer:** needs a one-way edge type so a return path does not bypass a lock |
 | **Small keys consumed on use** (Shaggy Dev, Zelda) | Keys are reusable booleans | **Defer:** `GraphValidator` would need inventory counts |
 | **Switch/stateful locks** (Metazelda `-switches`) | No switch symbol | **Defer** |
 | **Intensity / tension curve then place keys in hottest room** (Metazelda, Ashmore) | Difficulty is `1 + depth/3` on spawners | **Defer** |
 | **Linearity optimization** (Metazelda LinearDungeonGenerator) | Not measured | **Defer** |
-| **Abstract Obstacle/Lock non-terminals then resolve** (Unexplored) | Roles are already terminals | **Defer** |
+| **Style mix drives grammar** | StyleMix only flavored tiles | **Applied:** structured→gauntlet, vertical→split-merge, cavern→hub-and-wings |
 | **Lever linking high access-level back to low** (GraphDungeonGenerator `addLever`) | Would bypass locks unless one-way | **Defer** (same as valves) |
 
 ## Chosen for this iteration
