@@ -20,7 +20,9 @@ Generated dungeons should feel like designed labyrinths: a readable critical pat
 ## Invariants
 
 - Exactly one entrance and one boss; key-aware BFS from entrance reaches the boss
+- Procedural graphs have two required big-keys: `key_gate` then `key_miniboss`
 - Loops and shortcuts never make a locked destination reachable without its key
+- Extra loops stay inside one key-level (Metazelda graphify) when `maxLoops >= 1`
 - When a puzzle and a treasure both exist, at least one treasure is gated by the puzzle key
 - Critical-path length (PATH+LOCKED hops, ignoring loops/shortcuts) grows with node budget
 - Authored tiles never overlap on a floor; corridors do not require walking through unrelated rooms
@@ -43,21 +45,25 @@ Generated dungeons should feel like designed labyrinths: a readable critical pat
 - [x] Distinct tileset (not one 16³ cube)
 - [x] Lights in every occupied room; doors that stay open and face the hall
 - [x] Showcase `tower_of_trials` as a multi-floor keyed run
+- [x] Second required gate key (`addKeyLock`) and same-key-level designed cycles
 
 ## Next
 
 - [ ] VERTICAL archetypes and intra-floor height
 - [ ] Real loot tables and dispenser traps
 - [ ] Live Paper walkthrough of tower_of_trials
+- [ ] Named major-cycle grammars (gauntlet / hub-and-wings / split-merge)
 
 ## Future
 
-- [ ] Multiple graph grammars (gauntlet, two-key, split-merge)
+- [ ] One-way return valves; small keys; switch puzzles
 - [ ] Corridor tiles / edge bundling
 - [ ] Style mix drives grammar, not only labels
+- [ ] Intensity-based key placement (Metazelda)
 
 ## Decisions log
 
 | Date | Decision | Why |
 |------|----------|-----|
 | 2026-08-19 | Keep graph-first + NBT tiles; fix policy and catalog | Engine is sound; quality is starved of tiles and placement/lock policy |
+| 2026-08-19 | Apply Metazelda key-levels + GraphDungeonGenerator `addKeyLock` + same-key-level graphify loops | Ingested sources; second required lock is the smallest observable mission-graph change |
