@@ -227,12 +227,15 @@ public final class ProgressionGraphGenerator {
         for (GraphNode node : nodes) {
             if (node.id() != bossId) candidates.add(node.id());
         }
+        ProgressionGraph snapshot = new ProgressionGraph(nodes, edges, entranceId, bossId);
         int attempts = 0;
         while (wanted > 0 && attempts < 48) {
             attempts++;
             int a = candidates.get(random.nextInt(candidates.size()));
             int b = candidates.get(random.nextInt(candidates.size()));
             if (a == b || existingPairs.contains(pairKey(a, b))) continue;
+            if (!keyLevel(snapshot, a).equals(keyLevel(snapshot, b))) continue;
+            if (treeDistance(snapshot, a, b) < 2) continue;
             if (bypassesLock(nodes, edges, a, b, entranceId, bossId)) continue;
             edges.add(new GraphEdge(a, b, EdgeType.LOOP, null));
             existingPairs.add(pairKey(a, b));
@@ -324,10 +327,12 @@ public final class ProgressionGraphGenerator {
                 .filter(n -> n.depth() <= 1)
                 .toList();
         if (deep.isEmpty() || shallow.isEmpty()) return;
+        ProgressionGraph snapshot = new ProgressionGraph(nodes, edges, entranceId, bossId);
         for (int attempt = 0; attempt < 16; attempt++) {
             GraphNode from = deep.get(random.nextInt(deep.size()));
             GraphNode to = shallow.get(random.nextInt(shallow.size()));
             if (existingPairs.contains(pairKey(from.id(), to.id()))) continue;
+            if (!keyLevel(snapshot, from.id()).equals(keyLevel(snapshot, to.id()))) continue;
             if (bypassesLock(nodes, edges, from.id(), to.id(), entranceId, bossId)) continue;
             edges.add(new GraphEdge(from.id(), to.id(), EdgeType.SHORTCUT, null));
             existingPairs.add(pairKey(from.id(), to.id()));
@@ -342,28 +347,38 @@ public final class ProgressionGraphGenerator {
         ProgressionGraph graph = new ProgressionGraph(nodes, trial, entranceId, bossId);
         for (GraphEdge locked : graph.edges()) {
             if (locked.type() != EdgeType.LOCKED) continue;
-            if (reachableUnlocked(graph, locked.to())) return true;
+            if (reachableWithoutThisKey(graph, locked.to(), locked.requiredKey())) return true;
         }
         return false;
     }
 
-    private static boolean reachableUnlocked(ProgressionGraph graph, int target) {
+    private static boolean reachableWithoutThisKey(ProgressionGraph graph, int target, String blockedKey) {
+        Set<String> keys = new HashSet<>();
         boolean[] visited = new boolean[graph.nodes().size()];
-        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
-        queue.add(graph.entranceId());
-        visited[graph.entranceId()] = true;
-        while (!queue.isEmpty()) {
-            int current = queue.removeFirst();
-            if (current == target) return true;
-            for (GraphEdge edge : graph.adjacency().get(current)) {
-                if (edge.type() == EdgeType.LOCKED) continue;
-                if (!visited[edge.to()]) {
-                    visited[edge.to()] = true;
-                    queue.addLast(edge.to());
+        boolean gained = true;
+        while (gained) {
+            gained = false;
+            java.util.Arrays.fill(visited, false);
+            java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+            queue.add(graph.entranceId());
+            visited[graph.entranceId()] = true;
+            while (!queue.isEmpty()) {
+                int current = queue.removeFirst();
+                String produced = graph.keySources().get(current);
+                if (produced != null && !produced.equals(blockedKey) && keys.add(produced)) {
+                    gained = true;
+                }
+                for (GraphEdge edge : graph.adjacency().get(current)) {
+                    if (edge.type() == EdgeType.LOCKED && !keys.contains(edge.requiredKey())) continue;
+                    if (!visited[edge.to()]) {
+                        visited[edge.to()] = true;
+                        queue.addLast(edge.to());
+                    }
                 }
             }
+            if (visited[target]) return true;
         }
-        return false;
+        return visited[target];
     }
 
     private static List<Role> branchPool(int size) {

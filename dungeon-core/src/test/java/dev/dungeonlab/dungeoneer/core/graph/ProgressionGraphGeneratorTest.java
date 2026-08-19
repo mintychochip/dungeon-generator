@@ -5,8 +5,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -199,6 +201,45 @@ final class ProgressionGraphGeneratorTest {
     }
 
     @Test
+    void eachLockedDestinationRequiresItsOwnKeyEvenAfterOtherKeys() {
+        long[] reported = {99L, 206L};
+        for (long seed : reported) {
+            assertOwnKeyRequired(seed);
+        }
+        for (long seed = 0; seed < 250; seed++) {
+            assertOwnKeyRequired(seed);
+        }
+    }
+
+    @Test
+    void everyLoopAndShortcutStaysInsideOneKeyLevel() {
+        for (long seed = 0; seed < 250; seed++) {
+            ProgressionGraph graph = new ProgressionGraphGenerator(
+                    new Random(seed), 16, 1, 2, 1).generate();
+            for (GraphEdge edge : graph.edges()) {
+                if (edge.type() != EdgeType.LOOP && edge.type() != EdgeType.SHORTCUT) continue;
+                assertEquals(keyLevel(graph, edge.from()), keyLevel(graph, edge.to()),
+                        "seed=" + seed + " " + edge.type() + " " + edge.from()
+                                + "->" + edge.to() + " crosses key-levels "
+                                + keyLevel(graph, edge.from()) + " vs "
+                                + keyLevel(graph, edge.to()));
+            }
+        }
+    }
+
+    private static void assertOwnKeyRequired(long seed) {
+        ProgressionGraph graph = new ProgressionGraphGenerator(
+                new Random(seed), 16, 1, 2, 1).generate();
+        GraphValidator.validateOrThrow(graph);
+        for (GraphEdge locked : graph.edges()) {
+            if (locked.type() != EdgeType.LOCKED) continue;
+            assertFalse(reachableWithoutThisKey(graph, locked.to(), locked.requiredKey()),
+                    "seed=" + seed + " locked dest " + locked.to()
+                            + " reachable without " + locked.requiredKey());
+        }
+    }
+
+    @Test
     void twoFloorSpinePutsMoreThanTheBossUpstairs() {
         ProgressionGraph graph = generate(42, 12, 2);
         assertEquals(1, graph.node(graph.bossId()).floor());
@@ -342,6 +383,36 @@ final class ProgressionGraphGeneratorTest {
             }
         }
         return dist[graph.bossId()];
+    }
+
+    /** Key-aware BFS that collects every key except {@code blockedKey}. */
+    private static boolean reachableWithoutThisKey(ProgressionGraph graph, int target, String blockedKey) {
+        Set<String> keys = new HashSet<>();
+        boolean[] visited = new boolean[graph.nodes().size()];
+        boolean gained = true;
+        while (gained) {
+            gained = false;
+            java.util.Arrays.fill(visited, false);
+            List<Integer> queue = new ArrayList<>();
+            queue.add(graph.entranceId());
+            visited[graph.entranceId()] = true;
+            while (!queue.isEmpty()) {
+                int current = queue.remove(0);
+                String produced = graph.keySources().get(current);
+                if (produced != null && !produced.equals(blockedKey) && keys.add(produced)) {
+                    gained = true;
+                }
+                for (GraphEdge edge : graph.adjacency().get(current)) {
+                    if (edge.type() == EdgeType.LOCKED && !keys.contains(edge.requiredKey())) continue;
+                    if (!visited[edge.to()]) {
+                        visited[edge.to()] = true;
+                        queue.add(edge.to());
+                    }
+                }
+            }
+            if (visited[target]) return true;
+        }
+        return visited[target];
     }
 
     private static boolean reachableWithoutAnyKey(ProgressionGraph graph, int target) {
