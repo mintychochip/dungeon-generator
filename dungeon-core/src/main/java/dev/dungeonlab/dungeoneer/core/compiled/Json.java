@@ -6,11 +6,11 @@ import java.util.List;
 import java.util.Map;
 
 /** Small dependency-free JSON parser for trusted compiled specs. */
-final class Json {
+public final class Json {
     private Json() {
     }
 
-    static Object parse(String text) {
+    public static Object parse(String text) {
         Parser parser = new Parser(text);
         Object value = parser.value();
         parser.skipWhitespace();
@@ -21,7 +21,7 @@ final class Json {
     }
 
     @SuppressWarnings("unchecked")
-    static Map<String, Object> object(Object value, String path) {
+    public static Map<String, Object> object(Object value, String path) {
         if (value instanceof Map<?, ?> map) {
             return (Map<String, Object>) map;
         }
@@ -29,7 +29,7 @@ final class Json {
     }
 
     @SuppressWarnings("unchecked")
-    static List<Object> array(Object value, String path) {
+    public static List<Object> array(Object value, String path) {
         if (value instanceof List<?> list) {
             return (List<Object>) list;
         }
@@ -53,13 +53,13 @@ final class Json {
         throw new IllegalArgumentException(path + " must be a number");
     }
 
-    static String requiredString(Map<String, Object> object, String key, String path) {
+    public static String requiredString(Map<String, Object> object, String key, String path) {
         Object value = object.get(key);
         if (value == null) throw new IllegalArgumentException(path + "." + key + " is required");
         return string(value, path + "." + key);
     }
 
-    static long requiredInteger(Map<String, Object> object, String key, String path) {
+    public static long requiredInteger(Map<String, Object> object, String key, String path) {
         Object value = object.get(key);
         if (value == null) throw new IllegalArgumentException(path + "." + key + " is required");
         return integer(value, path + "." + key);

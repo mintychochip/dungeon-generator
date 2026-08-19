@@ -69,6 +69,9 @@ final class DecorationPlannerTest {
         assertFalse(fixture.decorations().ofType(DecorationType.SPAWNER).isEmpty());
         assertFalse(fixture.decorations().ofType(DecorationType.LOOT_CHEST).isEmpty());
         assertFalse(fixture.decorations().ofType(DecorationType.TRAP).isEmpty());
+        assertTrue(fixture.decorations().ofType(DecorationType.TRAP).stream()
+                        .anyMatch(entry -> entry.block().base().equals("dispenser")),
+                "traps must include a dispenser, not only a plate");
     }
 
     @Test

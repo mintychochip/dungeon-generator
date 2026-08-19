@@ -59,9 +59,10 @@ public final class DungeonContentApplier {
         if (!(block.getState() instanceof Chest chest)) return;
         String tier = entry.data().getOrDefault("loot_table", "dungeoneer/common");
         chest.getPersistentDataContainer().set(lootId, PersistentDataType.STRING, tier);
-        chest.getInventory().addItem(new ItemStack(Material.IRON_INGOT, 2));
-        if (tier.contains("treasure") || tier.contains("boss")) {
-            chest.getInventory().addItem(new ItemStack(Material.DIAMOND, tier.contains("boss") ? 3 : 1));
+        for (LootTables.Stack stack : LootTables.items(tier)) {
+            Material material = Material.matchMaterial(stack.item());
+            if (material == null) continue;
+            chest.getInventory().addItem(new ItemStack(material, Math.max(1, stack.count())));
         }
         chest.update(true, false);
     }

@@ -142,10 +142,27 @@ public final class DecorationPlanner {
             if (candidates.isEmpty()) continue;
             CorridorPoint point = candidates.get(Math.floorMod(
                     hash(route.edge().from(), route.edge().to(), corridor.floor()), candidates.size()));
+            int y = point.floor() * config.floorHeight() + 1;
             add(entries, occupied, new DecorationEntry(
-                    DecorationType.TRAP, point.x(), point.floor() * config.floorHeight() + 1, point.z(),
+                    DecorationType.TRAP, point.x(), y, point.z(),
                     BlockKinds.STONE_PRESSURE_PLATE,
                     CompoundData.of("trap_id", "spike_plate", "damage", "4")));
+            int dx = 0;
+            int dz = 0;
+            int index = candidates.indexOf(point);
+            if (index > 0) {
+                CorridorPoint prev = candidates.get(index - 1);
+                dx = Integer.signum(point.x() - prev.x());
+                dz = Integer.signum(point.z() - prev.z());
+            }
+            int wx = point.x() - (dx == 0 && dz == 0 ? 0 : dx);
+            int wz = point.z() - (dz == 0 && dx == 0 ? 1 : dz);
+            if (wx == point.x() && wz == point.z()) wz = point.z() + 1;
+            String facing = dx > 0 ? "west" : dx < 0 ? "east" : dz > 0 ? "north" : "south";
+            add(entries, occupied, new DecorationEntry(
+                    DecorationType.TRAP, wx, y, wz,
+                    new BlockKind(BlockKinds.DISPENSER.base(), Map.of("facing", facing)),
+                    CompoundData.of("trap_id", "arrow_dispenser", "damage", "4")));
             return;
         }
     }
