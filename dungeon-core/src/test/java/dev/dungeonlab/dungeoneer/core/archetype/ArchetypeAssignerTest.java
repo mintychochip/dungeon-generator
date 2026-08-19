@@ -18,14 +18,14 @@ final class ArchetypeAssignerTest {
 
     private static final Map<Role, Set<Archetype>> LEGAL = Map.of(
             Role.ENTRANCE, Set.of(Archetype.ENTRANCE_HALL),
-            Role.HUB, Set.of(Archetype.HUB_HALL),
+            Role.HUB, Set.of(Archetype.HUB_HALL, Archetype.ATRIUM),
             Role.MINIBOSS, Set.of(Archetype.MINIBOSS_CHAMBER),
-            Role.CHECKPOINT, Set.of(Archetype.CHECKPOINT_HALL),
+            Role.CHECKPOINT, Set.of(Archetype.CHECKPOINT_HALL, Archetype.STAIR_WELL),
             Role.BOSS, Set.of(Archetype.BOSS_ARENA),
             Role.PUZZLE, Set.of(Archetype.PUZZLE_HALL),
             Role.SECRET, Set.of(Archetype.SECRET_ALCOVE, Archetype.CAVERN_NOOK),
             Role.COMBAT, Set.of(Archetype.COMBAT_HALL, Archetype.ARENA, Archetype.CRYPT_HALL,
-                    Archetype.CAVERN_ARENA),
+                    Archetype.CAVERN_ARENA, Archetype.STAIR_WELL),
             Role.TREASURE, Set.of(Archetype.TREASURE_VAULT, Archetype.BURIED_CACHE),
             Role.CAVERN, Set.of(Archetype.CAVERN_CLUSTER, Archetype.CAVERN_ARENA));
 
@@ -102,6 +102,20 @@ final class ArchetypeAssignerTest {
                     .anyMatch(n -> assigned.get(n.id()).category() == ArchetypeCategory.CAVERN);
         }
         assertTrue(anyCavernCombat, "cavern-flavored combat rooms should appear with 40% cavern mix");
+    }
+
+    @Test
+    void verticalMixAssignsVerticalArchetypes() {
+        StyleMix allVertical = new StyleMix(0.0, 1.0, 0.0);
+        boolean anyVertical = false;
+        for (long seed = 0; seed < 40 && !anyVertical; seed++) {
+            ProgressionGraph graph = graph(seed, 16);
+            Map<Integer, Archetype> assigned = new ArchetypeAssigner(
+                    new Random(seed), allVertical).assign(graph);
+            anyVertical = assigned.values().stream()
+                    .anyMatch(archetype -> archetype.category() == ArchetypeCategory.VERTICAL);
+        }
+        assertTrue(anyVertical, "vertical mix must pick a VERTICAL archetype");
     }
 
     @Test

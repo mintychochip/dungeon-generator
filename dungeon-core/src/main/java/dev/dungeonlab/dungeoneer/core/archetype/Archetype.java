@@ -22,7 +22,10 @@ public enum Archetype {
     CAVERN_CLUSTER(ArchetypeCategory.CAVERN, 1.5, 1.1),
     CAVERN_ARENA(ArchetypeCategory.CAVERN, 1.3, 1.2),
     BURIED_CACHE(ArchetypeCategory.CAVERN, 0.6, 0.8),
-    CAVERN_NOOK(ArchetypeCategory.CAVERN, 0.4, 0.8);
+    CAVERN_NOOK(ArchetypeCategory.CAVERN, 0.4, 0.8),
+
+    ATRIUM(ArchetypeCategory.VERTICAL, 1.4, 1.8),
+    STAIR_WELL(ArchetypeCategory.VERTICAL, 0.7, 2.0);
 
     private final ArchetypeCategory category;
     private final double areaFactor;

@@ -26,13 +26,13 @@ public final class ArchetypeAssigner {
 
     static {
         CANDIDATES.put(Role.ENTRANCE, List.of(Archetype.ENTRANCE_HALL));
-        CANDIDATES.put(Role.HUB, List.of(Archetype.HUB_HALL));
+        CANDIDATES.put(Role.HUB, List.of(Archetype.HUB_HALL, Archetype.ATRIUM));
         CANDIDATES.put(Role.MINIBOSS, List.of(Archetype.MINIBOSS_CHAMBER));
-        CANDIDATES.put(Role.CHECKPOINT, List.of(Archetype.CHECKPOINT_HALL));
+        CANDIDATES.put(Role.CHECKPOINT, List.of(Archetype.CHECKPOINT_HALL, Archetype.STAIR_WELL));
         CANDIDATES.put(Role.BOSS, List.of(Archetype.BOSS_ARENA));
         CANDIDATES.put(Role.PUZZLE, List.of(Archetype.PUZZLE_HALL));
         CANDIDATES.put(Role.COMBAT, List.of(Archetype.COMBAT_HALL, Archetype.ARENA,
-                Archetype.CRYPT_HALL, Archetype.CAVERN_ARENA));
+                Archetype.CRYPT_HALL, Archetype.CAVERN_ARENA, Archetype.STAIR_WELL));
         CANDIDATES.put(Role.TREASURE, List.of(Archetype.TREASURE_VAULT, Archetype.BURIED_CACHE));
         CANDIDATES.put(Role.CAVERN, List.of(Archetype.CAVERN_CLUSTER, Archetype.CAVERN_ARENA));
         CANDIDATES.put(Role.SECRET, List.of(Archetype.SECRET_ALCOVE, Archetype.CAVERN_NOOK));

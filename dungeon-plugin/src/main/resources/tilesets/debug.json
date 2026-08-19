@@ -2311,6 +2311,317 @@
           ]
         }
       ]
+    },
+    {
+      "id": "atrium",
+      "structure": "tilesets/debug/atrium.nbt",
+      "size": {
+        "width": 16,
+        "height": 16,
+        "length": 16
+      },
+      "roles": [
+        "hub"
+      ],
+      "archetypes": [
+        "atrium"
+      ],
+      "clearance": 2,
+      "rotations": [
+        "none",
+        "clockwise_90",
+        "clockwise_180",
+        "counterclockwise_90"
+      ],
+      "ports": [
+        {
+          "id": "north-0",
+          "x": 2,
+          "y": 1,
+          "z": 0,
+          "facing": "north",
+          "width": 3
+        },
+        {
+          "id": "south-0",
+          "x": 2,
+          "y": 1,
+          "z": 15,
+          "facing": "south",
+          "width": 3
+        },
+        {
+          "id": "north-1",
+          "x": 13,
+          "y": 1,
+          "z": 0,
+          "facing": "north",
+          "width": 3
+        },
+        {
+          "id": "south-1",
+          "x": 13,
+          "y": 1,
+          "z": 15,
+          "facing": "south",
+          "width": 3
+        },
+        {
+          "id": "east-0",
+          "x": 15,
+          "y": 1,
+          "z": 2,
+          "facing": "east",
+          "width": 3
+        },
+        {
+          "id": "west-0",
+          "x": 0,
+          "y": 1,
+          "z": 2,
+          "facing": "west",
+          "width": 3
+        },
+        {
+          "id": "east-1",
+          "x": 15,
+          "y": 1,
+          "z": 13,
+          "facing": "east",
+          "width": 3
+        },
+        {
+          "id": "west-1",
+          "x": 0,
+          "y": 1,
+          "z": 13,
+          "facing": "west",
+          "width": 3
+        }
+      ],
+      "sockets": [
+        {
+          "id": "spawn-a",
+          "x": 5,
+          "y": 1,
+          "z": 5,
+          "tags": [
+            "spawn"
+          ]
+        },
+        {
+          "id": "spawn-b",
+          "x": 11,
+          "y": 1,
+          "z": 5,
+          "tags": [
+            "spawn"
+          ]
+        },
+        {
+          "id": "spawn-c",
+          "x": 5,
+          "y": 1,
+          "z": 11,
+          "tags": [
+            "spawn"
+          ]
+        },
+        {
+          "id": "loot-a",
+          "x": 11,
+          "y": 1,
+          "z": 11,
+          "tags": [
+            "loot"
+          ]
+        },
+        {
+          "id": "loot-b",
+          "x": 8,
+          "y": 1,
+          "z": 8,
+          "tags": [
+            "loot"
+          ]
+        },
+        {
+          "id": "key",
+          "x": 7,
+          "y": 1,
+          "z": 8,
+          "tags": [
+            "key"
+          ]
+        },
+        {
+          "id": "light",
+          "x": 8,
+          "y": 5,
+          "z": 8,
+          "tags": [
+            "light"
+          ]
+        },
+        {
+          "id": "trap",
+          "x": 2,
+          "y": 1,
+          "z": 8,
+          "tags": [
+            "trap"
+          ]
+        },
+        {
+          "id": "door",
+          "x": 13,
+          "y": 1,
+          "z": 8,
+          "tags": [
+            "door"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stair_well",
+      "structure": "tilesets/debug/stair_well.nbt",
+      "size": {
+        "width": 12,
+        "height": 16,
+        "length": 12
+      },
+      "roles": [
+        "combat",
+        "checkpoint"
+      ],
+      "archetypes": [
+        "stair_well"
+      ],
+      "clearance": 2,
+      "rotations": [
+        "none",
+        "clockwise_90",
+        "clockwise_180",
+        "counterclockwise_90"
+      ],
+      "ports": [
+        {
+          "id": "north-0",
+          "x": 6,
+          "y": 1,
+          "z": 0,
+          "facing": "north",
+          "width": 3
+        },
+        {
+          "id": "south-0",
+          "x": 6,
+          "y": 1,
+          "z": 11,
+          "facing": "south",
+          "width": 3
+        },
+        {
+          "id": "east-0",
+          "x": 11,
+          "y": 1,
+          "z": 6,
+          "facing": "east",
+          "width": 3
+        },
+        {
+          "id": "west-0",
+          "x": 0,
+          "y": 1,
+          "z": 6,
+          "facing": "west",
+          "width": 3
+        }
+      ],
+      "sockets": [
+        {
+          "id": "spawn-a",
+          "x": 3,
+          "y": 1,
+          "z": 3,
+          "tags": [
+            "spawn"
+          ]
+        },
+        {
+          "id": "spawn-b",
+          "x": 9,
+          "y": 1,
+          "z": 3,
+          "tags": [
+            "spawn"
+          ]
+        },
+        {
+          "id": "spawn-c",
+          "x": 3,
+          "y": 1,
+          "z": 9,
+          "tags": [
+            "spawn"
+          ]
+        },
+        {
+          "id": "loot-a",
+          "x": 9,
+          "y": 1,
+          "z": 9,
+          "tags": [
+            "loot"
+          ]
+        },
+        {
+          "id": "loot-b",
+          "x": 6,
+          "y": 1,
+          "z": 6,
+          "tags": [
+            "loot"
+          ]
+        },
+        {
+          "id": "key",
+          "x": 5,
+          "y": 1,
+          "z": 6,
+          "tags": [
+            "key"
+          ]
+        },
+        {
+          "id": "light",
+          "x": 6,
+          "y": 5,
+          "z": 6,
+          "tags": [
+            "light"
+          ]
+        },
+        {
+          "id": "trap",
+          "x": 2,
+          "y": 1,
+          "z": 6,
+          "tags": [
+            "trap"
+          ]
+        },
+        {
+          "id": "door",
+          "x": 9,
+          "y": 1,
+          "z": 6,
+          "tags": [
+            "door"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -167,6 +167,8 @@ def main() -> None:
         tile("secret_alcove", "stone_bricks", (8, 8, 8), ["secret"], ["secret_alcove"], 1),
         tile("cavern_cluster", "mossy_stone_bricks", (18, 8, 18), ["cavern"], ["cavern_cluster"], 2),
         tile("cavern_nook", "moss_block", (8, 8, 8), ["secret"], ["cavern_nook"], 1),
+        tile("atrium", "polished_andesite", (16, 16, 16), ["hub"], ["atrium"], 2),
+        tile("stair_well", "deepslate_bricks", (12, 16, 12), ["combat", "checkpoint"], ["stair_well"], 1),
     ]
     # Keep the original cube last so it is a fallback, not the first pick.
     write_structure(
