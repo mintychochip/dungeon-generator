@@ -165,7 +165,8 @@ final class ProgressionGraphGeneratorTest {
     void criticalPathGrowsWithNodeBudget() {
         int shortPath = pathAndLockDistance(generate(7, 8, 1));
         int longPath = pathAndLockDistance(generate(7, 24, 1));
-        assertEquals(5, shortPath, "minimum dungeon keeps a 6-room spine");
+        assertTrue(shortPath >= 5 && shortPath <= 6,
+                "minimum dungeon keeps a short spine, got " + shortPath);
         assertTrue(longPath > shortPath,
                 "budget 24 must insert extra spine rooms, got " + longPath + " vs " + shortPath);
         assertEquals(24, generate(7, 24, 1).nodes().size());
@@ -251,6 +252,58 @@ final class ProgressionGraphGeneratorTest {
     }
 
     @Test
+    void defaultMixIsNotASingleMissionShape() {
+        int gateOnSpine = 0;
+        int gateLeaf = 0;
+        int splitMerge = 0;
+        for (long seed = 0; seed < 80; seed++) {
+            ProgressionGraph graph = generate(seed, 12, 1);
+            if (isSplitMerge(graph)) splitMerge++;
+            else if (gateKeyIsLeaf(graph)) gateLeaf++;
+            else gateOnSpine++;
+        }
+        assertTrue(gateOnSpine > 0, "gauntlet (gate key on the spine) must appear");
+        assertTrue(gateLeaf > 0 || splitMerge > 0, "hub-wings or split-merge must appear");
+        assertTrue(splitMerge > 0 || gateLeaf > 0);
+    }
+
+    @Test
+    void structuredStylePutsGateKeyOnTheSpine() {
+        for (long seed = 0; seed < 20; seed++) {
+            ProgressionGraph graph = new ProgressionGraphGenerator(
+                    new Random(seed), 12, 1, 2, 1,
+                    new dev.dungeonlab.dungeoneer.core.model.StyleMix(1.0, 0.0, 0.0)).generate();
+            assertFalse(isSplitMerge(graph), "seed=" + seed);
+            assertFalse(gateKeyIsLeaf(graph),
+                    "seed=" + seed + " structured gauntlet must carry key_gate on the spine");
+        }
+    }
+
+    @Test
+    void cavernStyleMakesAHighDegreeHub() {
+        for (long seed = 0; seed < 20; seed++) {
+            ProgressionGraph graph = new ProgressionGraphGenerator(
+                    new Random(seed), 16, 1, 2, 1,
+                    new dev.dungeonlab.dungeoneer.core.model.StyleMix(0.0, 0.0, 1.0)).generate();
+            int hub = graph.nodes().stream()
+                    .filter(n -> n.role() == Role.HUB).findFirst().orElseThrow().id();
+            assertTrue(graph.adjacency().get(hub).size() >= 4,
+                    "seed=" + seed + " hub-and-wings hub degree="
+                            + graph.adjacency().get(hub).size());
+        }
+    }
+
+    @Test
+    void verticalStyleSplitsAndMergesBeforeTheGate() {
+        for (long seed = 0; seed < 20; seed++) {
+            ProgressionGraph graph = new ProgressionGraphGenerator(
+                    new Random(seed), 12, 1, 2, 1,
+                    new dev.dungeonlab.dungeoneer.core.model.StyleMix(0.0, 1.0, 0.0)).generate();
+            assertTrue(isSplitMerge(graph), "seed=" + seed + " vertical mix must split-merge");
+        }
+    }
+
+    @Test
     void proceduralGraphsRequireASecondBigKeyBeforeTheBoss() {
         for (long seed = 0; seed < 50; seed++) {
             ProgressionGraph graph = generate(seed, 12, 1);
@@ -282,6 +335,52 @@ final class ProgressionGraphGeneratorTest {
                             && treeDistance(graph, loop.from(), loop.to()) >= 2);
             assertTrue(designed, "seed=" + seed + " loop must stay inside one key-level");
         }
+    }
+
+    private static boolean gateKeyIsLeaf(ProgressionGraph graph) {
+        Integer source = graph.keySources().entrySet().stream()
+                .filter(e -> "key_gate".equals(e.getValue()))
+                .map(java.util.Map.Entry::getKey)
+                .findFirst().orElse(null);
+        if (source == null) return false;
+        return graph.edges().stream().noneMatch(edge ->
+                edge.from() == source
+                        && (edge.type() == EdgeType.PATH || edge.type() == EdgeType.LOCKED));
+    }
+
+    private static boolean isSplitMerge(ProgressionGraph graph) {
+        int hub = graph.nodes().stream()
+                .filter(n -> n.role() == Role.HUB).findFirst().orElseThrow().id();
+        List<Integer> children = new ArrayList<>();
+        for (GraphEdge edge : graph.edges()) {
+            if (edge.from() != hub) continue;
+            if (edge.type() != EdgeType.PATH) continue;
+            children.add(edge.to());
+        }
+        if (children.size() < 2) return false;
+        Set<Integer> first = directedReachable(graph, children.get(0));
+        for (int i = 1; i < children.size(); i++) {
+            Set<Integer> next = directedReachable(graph, children.get(i));
+            next.retainAll(first);
+            if (!next.isEmpty()) return true;
+        }
+        return false;
+    }
+
+    private static Set<Integer> directedReachable(ProgressionGraph graph, int start) {
+        Set<Integer> out = new HashSet<>();
+        List<Integer> queue = new ArrayList<>();
+        queue.add(start);
+        out.add(start);
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            for (GraphEdge edge : graph.edges()) {
+                if (edge.from() != current) continue;
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (out.add(edge.to())) queue.add(edge.to());
+            }
+        }
+        return out;
     }
 
     private static List<GraphEdge> requiredLocksOnBossPath(ProgressionGraph graph) {

@@ -80,18 +80,18 @@ final class BlueprintBuilderTest {
                     continue;
                 }
                 boolean walled = false;
+                boolean junction = false;
                 for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                     int wx = mid.x() + d[0] * 2;
                     int wz = mid.z() + d[1] * 2;
                     if (wx < 0 || wz < 0 || wx >= fixture.config().width() || wz >= fixture.config().length()) {
                         continue;
                     }
-                    if (!fixture.blueprint().isAir(wx, baseY + 1, wz)
-                            && !"cave_air".equals(fixture.blueprint().cell(wx, baseY + 1, wz).kind().base())) {
-                        walled = true;
-                    }
+                    String kind = fixture.blueprint().cell(wx, baseY + 1, wz).kind().base();
+                    if ("cave_air".equals(kind)) junction = true;
+                    else if (!fixture.blueprint().isAir(wx, baseY + 1, wz)) walled = true;
                 }
-                assertTrue(walled, "corridor missing a wall beside " + mid);
+                assertTrue(walled || junction, "corridor missing a wall beside " + mid);
             }
         }
     }

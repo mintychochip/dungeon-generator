@@ -1,5 +1,7 @@
 package dev.dungeonlab.dungeoneer.core.graph;
 
+import dev.dungeonlab.dungeoneer.core.model.StyleMix;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -37,13 +39,19 @@ public final class ProgressionGraphGenerator {
     private final int floors;
     private final int maxLoops;
     private final int maxShortcuts;
+    private final StyleMix styleMix;
 
     public ProgressionGraphGenerator(Random random, int nodeBudget, int floors) {
-        this(random, nodeBudget, floors, 2, 1);
+        this(random, nodeBudget, floors, 2, 1, StyleMix.DEFAULT);
     }
 
     public ProgressionGraphGenerator(Random random, int nodeBudget, int floors,
                                      int maxLoops, int maxShortcuts) {
+        this(random, nodeBudget, floors, maxLoops, maxShortcuts, StyleMix.DEFAULT);
+    }
+
+    public ProgressionGraphGenerator(Random random, int nodeBudget, int floors,
+                                     int maxLoops, int maxShortcuts, StyleMix styleMix) {
         if (nodeBudget < SPINE_SIZE + 2) {
             throw new IllegalArgumentException(
                     "node budget must be at least " + (SPINE_SIZE + 2) + ": " + nodeBudget);
@@ -62,20 +70,60 @@ public final class ProgressionGraphGenerator {
         this.floors = floors;
         this.maxLoops = maxLoops;
         this.maxShortcuts = maxShortcuts;
+        this.styleMix = styleMix == null ? StyleMix.DEFAULT : styleMix.validate();
     }
 
     public ProgressionGraph generate() {
+        return switch (pickGrammar()) {
+            case GAUNTLET -> generateGauntlet();
+            case HUB_AND_WINGS -> generateHubAndWings();
+            case SPLIT_MERGE -> generateSplitMerge();
+        };
+    }
+
+    private MissionGrammar pickGrammar() {
+        random.nextLong();
+        random.nextLong();
+        double roll = random.nextDouble();
+        if (roll < styleMix.structured()) return MissionGrammar.GAUNTLET;
+        if (roll < styleMix.structured() + styleMix.vertical()) return MissionGrammar.SPLIT_MERGE;
+        return MissionGrammar.HUB_AND_WINGS;
+    }
+
+    private ProgressionGraph generateGauntlet() {
         List<GraphNode> nodes = new ArrayList<>();
         List<GraphEdge> edges = new ArrayList<>();
-
         int extraSpine = (nodeBudget - SPINE_SIZE) / 3;
         int spineLength = SPINE_SIZE + extraSpine;
         int spineIndex = 0;
-
         int entrance = addNode(nodes, Role.ENTRANCE, spineIndex, spineFloor(spineIndex++, spineLength), null);
         int hub = addNode(nodes, Role.HUB, spineIndex, spineFloor(spineIndex++, spineLength), null);
         edges.add(path(entrance, hub));
+        int last = hub;
+        List<Integer> spineCombat = new ArrayList<>();
+        for (int i = 0; i < 1 + extraSpine; i++) {
+            boolean gate = i == extraSpine;
+            int combat = addNode(nodes, Role.COMBAT, spineIndex,
+                    spineFloor(spineIndex++, spineLength), gate ? GATE_KEY : null);
+            edges.add(path(last, combat));
+            spineCombat.add(combat);
+            last = combat;
+        }
+        int miniboss = addNode(nodes, Role.MINIBOSS, spineIndex,
+                spineFloor(spineIndex++, spineLength), MINIBOSS_KEY);
+        edges.add(new GraphEdge(last, miniboss, EdgeType.LOCKED, GATE_KEY));
+        return finish(nodes, edges, entrance, hub, miniboss, spineCombat, spineIndex, spineLength, false);
+    }
 
+    private ProgressionGraph generateHubAndWings() {
+        List<GraphNode> nodes = new ArrayList<>();
+        List<GraphEdge> edges = new ArrayList<>();
+        int extraSpine = (nodeBudget - SPINE_SIZE) / 3;
+        int spineLength = SPINE_SIZE + extraSpine;
+        int spineIndex = 0;
+        int entrance = addNode(nodes, Role.ENTRANCE, spineIndex, spineFloor(spineIndex++, spineLength), null);
+        int hub = addNode(nodes, Role.HUB, spineIndex, spineFloor(spineIndex++, spineLength), null);
+        edges.add(path(entrance, hub));
         int last = hub;
         List<Integer> spineCombat = new ArrayList<>();
         for (int i = 0; i < 1 + extraSpine; i++) {
@@ -91,16 +139,50 @@ public final class ProgressionGraphGenerator {
         int miniboss = addNode(nodes, Role.MINIBOSS, spineIndex,
                 spineFloor(spineIndex++, spineLength), MINIBOSS_KEY);
         edges.add(new GraphEdge(last, miniboss, EdgeType.LOCKED, GATE_KEY));
+        return finish(nodes, edges, entrance, hub, miniboss, spineCombat, spineIndex, spineLength, true);
+    }
+
+    private ProgressionGraph generateSplitMerge() {
+        List<GraphNode> nodes = new ArrayList<>();
+        List<GraphEdge> edges = new ArrayList<>();
+        int extraSpine = Math.max(0, (nodeBudget - 8) / 3);
+        int spineLength = 8 + extraSpine;
+        int spineIndex = 0;
+        int entrance = addNode(nodes, Role.ENTRANCE, spineIndex, spineFloor(spineIndex++, spineLength), null);
+        int hub = addNode(nodes, Role.HUB, spineIndex, spineFloor(spineIndex++, spineLength), null);
+        edges.add(path(entrance, hub));
+        int left = addNode(nodes, Role.COMBAT, spineIndex, spineFloor(spineIndex++, spineLength), null);
+        int right = addNode(nodes, Role.COMBAT, spineIndex, spineFloor(spineIndex++, spineLength), GATE_KEY);
+        edges.add(path(hub, left));
+        edges.add(path(hub, right));
+        int merge = addNode(nodes, Role.COMBAT, spineIndex, spineFloor(spineIndex++, spineLength), null);
+        edges.add(path(left, merge));
+        edges.add(path(right, merge));
+        int last = merge;
+        List<Integer> spineCombat = new ArrayList<>(List.of(left, right, merge));
+        for (int i = 0; i < extraSpine; i++) {
+            int combat = addNode(nodes, Role.COMBAT, spineIndex,
+                    spineFloor(spineIndex++, spineLength), null);
+            edges.add(path(last, combat));
+            spineCombat.add(combat);
+            last = combat;
+        }
+        int miniboss = addNode(nodes, Role.MINIBOSS, spineIndex,
+                spineFloor(spineIndex++, spineLength), MINIBOSS_KEY);
+        edges.add(new GraphEdge(last, miniboss, EdgeType.LOCKED, GATE_KEY));
+        return finish(nodes, edges, entrance, hub, miniboss, spineCombat, spineIndex, spineLength, false);
+    }
+
+    private ProgressionGraph finish(List<GraphNode> nodes, List<GraphEdge> edges,
+                                    int entrance, int hub, int miniboss,
+                                    List<Integer> spineCombat, int spineIndex, int spineLength,
+                                    boolean preferHubWings) {
         int checkpoint = addNode(nodes, Role.CHECKPOINT, spineIndex,
                 spineFloor(spineIndex++, spineLength), null);
         edges.add(path(miniboss, checkpoint));
         int boss = addNode(nodes, Role.BOSS, spineIndex,
                 spineFloor(spineIndex, spineLength), null);
         edges.add(new GraphEdge(checkpoint, boss, EdgeType.LOCKED, MINIBOSS_KEY));
-
-        int branchCount = nodeBudget - nodes.size();
-        List<Role> pool = branchPool(branchCount);
-        Collections.shuffle(pool, random);
 
         List<Integer> attachable = new ArrayList<>();
         attachable.add(hub);
@@ -111,13 +193,18 @@ public final class ProgressionGraphGenerator {
         for (GraphEdge edge : edges) {
             existingPairs.add(pairKey(edge.from(), edge.to()));
         }
+        int branchCount = nodeBudget - nodes.size();
+        List<Role> pool = branchPool(Math.max(0, branchCount));
+        Collections.shuffle(pool, random);
         boolean puzzlePlaced = false;
-
+        int hubWings = 0;
         for (Role role : pool) {
             if (role == Role.PUZZLE && puzzlePlaced) {
                 role = Role.COMBAT;
             }
-            int parent = pickParent(attachable, nodes, edges);
+            int parent = preferHubWings && hubWings < 2 && attachable.contains(hub)
+                    ? hub : pickParent(attachable, nodes, edges);
+            if (parent == hub) hubWings++;
             GraphNode parentNode = nodes.get(parent);
             int depth = parentNode.depth() + 1;
             int floor = branchFloor(parentNode.floor());
@@ -144,11 +231,9 @@ public final class ProgressionGraphGenerator {
                 }
             }
         }
-
         gateTreasures(nodes, edges, puzzlePlaced);
         addLoops(nodes, edges, existingPairs, boss, entrance);
         addShortcut(nodes, edges, existingPairs, boss, entrance);
-
         return new ProgressionGraph(nodes, edges, entrance, boss);
     }
 
