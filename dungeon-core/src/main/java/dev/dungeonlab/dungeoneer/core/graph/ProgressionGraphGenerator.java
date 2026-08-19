@@ -11,9 +11,11 @@ import java.util.Set;
  * Builds the progression graph: a guaranteed spine
  * entrance → hub → combat → miniboss → checkpoint → boss, plus budget-driven
  * branches (puzzle/treasure/cavern/secret/combat), controlled loops and at
- * most one shortcut. Locked edges only ever guard the boss door and
- * optionally a treasure room gated by the puzzle key, so key sources always
- * precede their locks.
+ * most one shortcut. A hub combat leaf holds {@code key_gate} and the first
+ * spine combat's forward edge is locked (GraphDungeonGenerator addKeyLock /
+ * Metazelda key-level 1). The miniboss key still locks the boss. Optional
+ * treasure remains gated by the puzzle key. Extra loops stay inside one
+ * key-level.
  *
  * <p>Multi-floor: spine nodes are distributed evenly across
  * {@code floors} levels (floor 0 … floors-1), so the boss always sits on the
@@ -26,6 +28,7 @@ public final class ProgressionGraphGenerator {
 
     public static final String MINIBOSS_KEY = "key_miniboss";
     public static final String PUZZLE_KEY = "key_puzzle";
+    public static final String GATE_KEY = "key_gate";
     private static final int SPINE_SIZE = 6;
     private static final double CLIMB_CHANCE = 0.3;
 
@@ -82,9 +85,12 @@ public final class ProgressionGraphGenerator {
             spineCombat.add(combat);
             last = combat;
         }
+        int gateKey = addNode(nodes, Role.COMBAT, nodes.get(hub).depth() + 1,
+                nodes.get(hub).floor(), GATE_KEY);
+        edges.add(path(hub, gateKey));
         int miniboss = addNode(nodes, Role.MINIBOSS, spineIndex,
                 spineFloor(spineIndex++, spineLength), MINIBOSS_KEY);
-        edges.add(path(last, miniboss));
+        edges.add(new GraphEdge(last, miniboss, EdgeType.LOCKED, GATE_KEY));
         int checkpoint = addNode(nodes, Role.CHECKPOINT, spineIndex,
                 spineFloor(spineIndex++, spineLength), null);
         edges.add(path(miniboss, checkpoint));
@@ -209,10 +215,14 @@ public final class ProgressionGraphGenerator {
         return count;
     }
 
-    /** Adds a random number of loop edges, bounded by the configured maximum. */
+    /** At least one same-key-level cycle when loops are allowed, then extras. */
     private void addLoops(List<GraphNode> nodes, List<GraphEdge> edges,
                           Set<Integer> existingPairs, int bossId, int entranceId) {
-        int wanted = maxLoops == 0 ? 0 : random.nextInt(maxLoops + 1);
+        if (maxLoops == 0) return;
+        int wanted = 1 + (maxLoops > 1 ? random.nextInt(maxLoops) : 0);
+        if (addDesignedCycle(nodes, edges, existingPairs, bossId, entranceId)) {
+            wanted--;
+        }
         List<Integer> candidates = new ArrayList<>();
         for (GraphNode node : nodes) {
             if (node.id() != bossId) candidates.add(node.id());
@@ -228,6 +238,79 @@ public final class ProgressionGraphGenerator {
             existingPairs.add(pairKey(a, b));
             wanted--;
         }
+    }
+
+    private boolean addDesignedCycle(List<GraphNode> nodes, List<GraphEdge> edges,
+                                     Set<Integer> existingPairs, int bossId, int entranceId) {
+        ProgressionGraph current = new ProgressionGraph(nodes, edges, entranceId, bossId);
+        List<int[]> pairs = new ArrayList<>();
+        for (int i = 0; i < nodes.size(); i++) {
+            if (i == bossId) continue;
+            for (int j = i + 1; j < nodes.size(); j++) {
+                if (j == bossId || existingPairs.contains(pairKey(i, j))) continue;
+                if (!keyLevel(current, i).equals(keyLevel(current, j))) continue;
+                if (treeDistance(current, i, j) < 2) continue;
+                if (bypassesLock(nodes, edges, i, j, entranceId, bossId)) continue;
+                pairs.add(new int[]{i, j});
+            }
+        }
+        if (pairs.isEmpty()) return false;
+        int[] pair = pairs.get(random.nextInt(pairs.size()));
+        edges.add(new GraphEdge(pair[0], pair[1], EdgeType.LOOP, null));
+        existingPairs.add(pairKey(pair[0], pair[1]));
+        return true;
+    }
+
+    private static Set<String> keyLevel(ProgressionGraph graph, int nodeId) {
+        int[] parent = new int[graph.nodes().size()];
+        GraphEdge[] via = new GraphEdge[graph.nodes().size()];
+        java.util.Arrays.fill(parent, -1);
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        queue.add(graph.entranceId());
+        parent[graph.entranceId()] = graph.entranceId();
+        while (!queue.isEmpty()) {
+            int current = queue.removeFirst();
+            if (current == nodeId) break;
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (parent[edge.to()] == -1) {
+                    parent[edge.to()] = current;
+                    via[edge.to()] = edge;
+                    queue.addLast(edge.to());
+                }
+            }
+        }
+        Set<String> keys = new HashSet<>();
+        int cursor = nodeId;
+        while (cursor != graph.entranceId() && cursor >= 0) {
+            GraphEdge edge = via[cursor];
+            if (edge != null && edge.type() == EdgeType.LOCKED && edge.requiredKey() != null) {
+                keys.add(edge.requiredKey());
+            }
+            cursor = parent[cursor];
+            if (cursor < 0) break;
+        }
+        return keys;
+    }
+
+    private static int treeDistance(ProgressionGraph graph, int from, int to) {
+        int[] dist = new int[graph.nodes().size()];
+        java.util.Arrays.fill(dist, -1);
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        queue.add(from);
+        dist[from] = 0;
+        while (!queue.isEmpty()) {
+            int current = queue.removeFirst();
+            if (current == to) return dist[current];
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (dist[edge.to()] == -1) {
+                    dist[edge.to()] = dist[current] + 1;
+                    queue.addLast(edge.to());
+                }
+            }
+        }
+        return -1;
     }
 
     /** At most the configured number of shortcuts from deep nodes to shallow nodes. */

@@ -209,6 +209,122 @@ final class ProgressionGraphGeneratorTest {
                 .filter(n -> n.role() == Role.CHECKPOINT).findFirst().orElseThrow().floor());
     }
 
+    @Test
+    void proceduralGraphsRequireASecondBigKeyBeforeTheBoss() {
+        for (long seed = 0; seed < 50; seed++) {
+            ProgressionGraph graph = generate(seed, 12, 1);
+            GraphValidator.validateOrThrow(graph);
+            List<GraphEdge> required = requiredLocksOnBossPath(graph);
+            assertTrue(required.size() >= 2,
+                    "seed=" + seed + " boss path must cross two locks, got " + required);
+            assertTrue(required.stream().anyMatch(e -> "key_gate".equals(e.requiredKey())),
+                    "seed=" + seed + " missing key_gate on the required path");
+            assertTrue(required.stream().anyMatch(e ->
+                            ProgressionGraphGenerator.MINIBOSS_KEY.equals(e.requiredKey())),
+                    "seed=" + seed + " missing miniboss lock on the required path");
+            assertTrue(graph.keySources().containsValue("key_gate"),
+                    "seed=" + seed + " key_gate must be produced");
+        }
+    }
+
+    @Test
+    void maxLoopsPlacesASameKeyLevelCycle() {
+        for (long seed = 0; seed < 50; seed++) {
+            ProgressionGraph graph = new ProgressionGraphGenerator(
+                    new Random(seed), 16, 1, 2, 0).generate();
+            GraphValidator.validateOrThrow(graph);
+            List<GraphEdge> loops = graph.edges().stream()
+                    .filter(e -> e.type() == EdgeType.LOOP).toList();
+            assertFalse(loops.isEmpty(), "seed=" + seed + " maxLoops=2 must place a designed cycle");
+            boolean designed = loops.stream().anyMatch(loop ->
+                    keyLevel(graph, loop.from()).equals(keyLevel(graph, loop.to()))
+                            && treeDistance(graph, loop.from(), loop.to()) >= 2);
+            assertTrue(designed, "seed=" + seed + " loop must stay inside one key-level");
+        }
+    }
+
+    private static List<GraphEdge> requiredLocksOnBossPath(ProgressionGraph graph) {
+        int[] parent = new int[graph.nodes().size()];
+        GraphEdge[] via = new GraphEdge[graph.nodes().size()];
+        java.util.Arrays.fill(parent, -1);
+        List<Integer> queue = new ArrayList<>();
+        queue.add(graph.entranceId());
+        parent[graph.entranceId()] = graph.entranceId();
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            if (current == graph.bossId()) break;
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (parent[edge.to()] == -1) {
+                    parent[edge.to()] = current;
+                    via[edge.to()] = edge;
+                    queue.add(edge.to());
+                }
+            }
+        }
+        List<GraphEdge> locked = new ArrayList<>();
+        int cursor = graph.bossId();
+        while (cursor != graph.entranceId()) {
+            GraphEdge edge = via[cursor];
+            if (edge != null && edge.type() == EdgeType.LOCKED) locked.add(edge);
+            cursor = parent[cursor];
+            if (cursor < 0) break;
+        }
+        return locked;
+    }
+
+    private static java.util.Set<String> keyLevel(ProgressionGraph graph, int nodeId) {
+        int[] parent = new int[graph.nodes().size()];
+        GraphEdge[] via = new GraphEdge[graph.nodes().size()];
+        java.util.Arrays.fill(parent, -1);
+        List<Integer> queue = new ArrayList<>();
+        queue.add(graph.entranceId());
+        parent[graph.entranceId()] = graph.entranceId();
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            if (current == nodeId) break;
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (parent[edge.to()] == -1) {
+                    parent[edge.to()] = current;
+                    via[edge.to()] = edge;
+                    queue.add(edge.to());
+                }
+            }
+        }
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        int cursor = nodeId;
+        while (cursor != graph.entranceId() && cursor >= 0) {
+            GraphEdge edge = via[cursor];
+            if (edge != null && edge.type() == EdgeType.LOCKED && edge.requiredKey() != null) {
+                keys.add(edge.requiredKey());
+            }
+            cursor = parent[cursor];
+            if (cursor < 0) break;
+        }
+        return keys;
+    }
+
+    private static int treeDistance(ProgressionGraph graph, int from, int to) {
+        int[] dist = new int[graph.nodes().size()];
+        java.util.Arrays.fill(dist, -1);
+        List<Integer> queue = new ArrayList<>();
+        queue.add(from);
+        dist[from] = 0;
+        while (!queue.isEmpty()) {
+            int current = queue.remove(0);
+            if (current == to) return dist[current];
+            for (GraphEdge edge : graph.adjacency().get(current)) {
+                if (edge.type() == EdgeType.LOOP || edge.type() == EdgeType.SHORTCUT) continue;
+                if (dist[edge.to()] == -1) {
+                    dist[edge.to()] = dist[current] + 1;
+                    queue.add(edge.to());
+                }
+            }
+        }
+        return -1;
+    }
+
     private static int pathAndLockDistance(ProgressionGraph graph) {
         int[] dist = new int[graph.nodes().size()];
         java.util.Arrays.fill(dist, -1);

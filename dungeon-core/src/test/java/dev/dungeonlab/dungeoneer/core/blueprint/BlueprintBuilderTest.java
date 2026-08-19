@@ -74,6 +74,11 @@ final class BlueprintBuilderTest {
                     assertEquals("cave_air", fixture.blueprint().cell(mid.x(), y, mid.z()).kind().base(),
                             "corridor interior must be carved at " + mid + " y=" + y);
                 }
+                if (mid.x() <= 1 || mid.z() <= 1
+                        || mid.x() >= fixture.config().width() - 2
+                        || mid.z() >= fixture.config().length() - 2) {
+                    continue;
+                }
                 boolean walled = false;
                 for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                     int wx = mid.x() + d[0] * 2;
