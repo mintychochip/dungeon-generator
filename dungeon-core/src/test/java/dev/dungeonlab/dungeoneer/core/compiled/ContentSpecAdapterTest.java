@@ -5,6 +5,7 @@ import dev.dungeonlab.dungeoneer.core.decoration.DecorationType;
 import dev.dungeonlab.dungeoneer.core.generator.DungeonGenerator;
 import dev.dungeonlab.dungeoneer.core.generator.DungeonSpec;
 import dev.dungeonlab.dungeoneer.core.model.DungeonConfig;
+import dev.dungeonlab.dungeoneer.core.tile.TileFixtures;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -36,7 +37,8 @@ class ContentSpecAdapterTest {
                 List.of(new LoadedSpec.Spawner("wither_skeleton", 2)),
                 List.of(new LoadedSpec.Chest("dungeoneer/authored")),
                 List.of(), List.of(), List.of()));
-        DungeonSpec generated = new DungeonGenerator().generate(LoadedSpec.explicit("authored", spec));
+        DungeonSpec generated = new DungeonGenerator().generate(
+                LoadedSpec.explicit("authored", spec), TileFixtures.debug());
 
         List<DecorationEntry> spawners = generated.decorations().ofType(DecorationType.SPAWNER);
         List<DecorationEntry> chests = generated.decorations().ofType(DecorationType.LOOT_CHEST);
@@ -51,7 +53,8 @@ class ContentSpecAdapterTest {
         LoadedSpec.Explicit spec = explicit(new LoadedSpec.RoomContent(
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(new LoadedSpec.Key("key_miniboss"))));
-        DungeonSpec generated = new DungeonGenerator().generate(LoadedSpec.explicit("key", spec));
+        DungeonSpec generated = new DungeonGenerator().generate(
+                LoadedSpec.explicit("key", spec), TileFixtures.debug());
         long keys = generated.decorations().entries().stream()
                 .filter(e -> e.type() == DecorationType.KEY_ITEM)
                 .filter(e -> "key_miniboss".equals(e.data().get("key_id")))

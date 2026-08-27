@@ -13,8 +13,14 @@ public record GraphEdge(int from, int to, EdgeType type, String requiredKey) {
         if (from == to) {
             throw new IllegalArgumentException("self-edge not allowed: " + from);
         }
+        if (type == null) {
+            throw new IllegalArgumentException("edge type must not be null");
+        }
         if (type == EdgeType.LOCKED && (requiredKey == null || requiredKey.isBlank())) {
             throw new IllegalArgumentException("locked edge requires a key id");
+        }
+        if (type != EdgeType.LOCKED && requiredKey != null) {
+            throw new IllegalArgumentException("non-locked edge must not set a requiredKey");
         }
     }
 }

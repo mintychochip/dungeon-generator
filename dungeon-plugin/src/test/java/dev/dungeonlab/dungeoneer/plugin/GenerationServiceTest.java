@@ -13,7 +13,7 @@ final class GenerationServiceTest {
     void computesCoreSpecOffTheCallingThread() {
         DungeonConfig config = DungeonConfig.defaults()
                 .withSeed(4L).withWidth(128).withLength(128).withFloors(2).withFloorHeight(24);
-        try (GenerationService service = new GenerationService()) {
+        try (GenerationService service = new GenerationService(TestCatalogs.debug())) {
             DungeonSpec spec = service.generate(config).join();
             assertEquals(config, spec.config());
             assertTrue(spec.blueprint().nonAirCount() > 0);

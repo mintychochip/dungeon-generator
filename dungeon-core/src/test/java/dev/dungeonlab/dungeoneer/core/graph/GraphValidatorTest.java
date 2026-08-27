@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class GraphValidatorTest {
@@ -44,6 +45,7 @@ final class GraphValidatorTest {
                 new GraphEdge(2, 1, EdgeType.PATH, null));
         ProgressionGraph graph = new ProgressionGraph(nodes, edges, 0, 2);
         assertFalse(GraphValidator.isSolvable(graph));
+        assertThrows(IllegalStateException.class, () -> GraphValidator.validateOrThrow(graph));
     }
 
     @Test

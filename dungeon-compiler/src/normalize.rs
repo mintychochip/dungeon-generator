@@ -1,10 +1,12 @@
 use crate::model::Document;
 use crate::vocab::Vocab;
 
-/// Applies defaults and canonical casing. Calls [`validate`] first so the
-/// emitted document is always valid. Deterministic: same input, same output.
+/// Applies defaults and canonical casing, then validates the normalized
+/// document. Deterministic: same input, same output.
 pub fn normalize(doc: &mut Document, vocab: &Vocab) -> Result<(), Vec<String>> {
-    crate::validate::validate(doc, vocab)?;
+    if let Some(tileset) = &mut doc.tileset {
+        *tileset = tileset.trim().to_string();
+    }
 
     // Canonical lowercase for vocabulary-driven strings (roles, archetypes,
     // edge types, entities) and whitespace stripping on free-form strings.
@@ -66,24 +68,78 @@ pub fn normalize(doc: &mut Document, vocab: &Vocab) -> Result<(), Vec<String>> {
         }
     }
 
-    // Explicit mode: if a layout block is present, fold it into config so the
-    // Java runtime always sees a complete DungeonConfig.
-    if doc.mode == crate::model::Mode::Explicit {
-        if let (Some(layout), None) = (&doc.layout, &doc.config) {
-            doc.config = Some(crate::model::Config {
-                seed: 0,
-                width: layout.width,
-                length: layout.length,
-                floors: layout.floors,
-                floor_height: layout.floor_height,
-                style: crate::model::StyleMix {
-                    structured: 0.7,
-                    vertical: 0.2,
-                    cavern: 0.1,
-                },
-            });
+    // Authoring syntax: one complete config always results. Explicit mode may
+    // use `layout` instead of `config`; both together are ambiguous and
+    // rejected before any other normalization. Mode-irrelevant fields are
+    // rejected, never silently dropped from the canonical document.
+    match doc.mode {
+        crate::model::Mode::Parameter => {
+            if doc.nodes.is_some()
+                || doc.edges.is_some()
+                || doc.content.is_some()
+                || doc.layout.is_some()
+            {
+                let mut extra = Vec::new();
+                if doc.nodes.is_some() {
+                    extra.push("nodes");
+                }
+                if doc.edges.is_some() {
+                    extra.push("edges");
+                }
+                if doc.content.is_some() {
+                    extra.push("content");
+                }
+                if doc.layout.is_some() {
+                    extra.push("layout");
+                }
+                return Err(vec![format!(
+                    "parameter mode does not accept {}: {}",
+                    extra.join(", "),
+                    if extra.len() == 1 { "field" } else { "fields" }
+                )]);
+            }
+            if doc.config.is_none() {
+                return Err(vec!["parameter mode requires a 'config' block".to_string()]);
+            }
+        }
+        crate::model::Mode::Explicit => {
+            if doc.tuning.is_some() {
+                return Err(vec!["explicit mode does not accept tuning".to_string()]);
+            }
+            match (doc.config.as_ref(), doc.layout.as_ref()) {
+                (Some(_), Some(_)) => {
+                    return Err(vec![
+                        "explicit mode: config and layout are ambiguous; keep exactly one"
+                            .to_string(),
+                    ]);
+                }
+                (None, None) => {
+                    return Err(vec![
+                        "explicit mode requires a 'config' block or a 'layout' block".to_string(),
+                    ]);
+                }
+                (config, layout) => {
+                    if let (None, Some(l)) = (config, layout) {
+                        doc.config = Some(crate::model::Config {
+                            seed: 0,
+                            width: l.width,
+                            length: l.length,
+                            floors: l.floors,
+                            floor_height: l.floor_height,
+                            style: crate::model::StyleMix {
+                                structured: 0.7,
+                                vertical: 0.2,
+                                cavern: 0.1,
+                            },
+                        });
+                    }
+                }
+            }
         }
     }
+    doc.layout = None;
+
+    crate::validate::validate(doc, vocab)?;
 
     Ok(())
 }

@@ -31,12 +31,13 @@ public class RustCompilePlugin implements Plugin<Project> {
             task.setDescription("Runs the Rust dungeon compiler over resource definitions, emitting canonical .dspec files");
             task.workingDir(project.getRootProject().getProjectDir());
             task.commandLine(
-                    cargo, "run", "--release", "--manifest-path",
+                    cargo, "run", "--locked", "--release", "--manifest-path",
                     project.getRootProject().file("dungeon-compiler/Cargo.toml").getAbsolutePath(),
                     defsDir.getAbsolutePath(), "-o", outDir.getAbsolutePath());
             task.getInputs().files(project.fileTree(defsDir, tree -> tree.include("*.json")));
             task.getInputs().file(project.getRootProject().file("vocab.json"));
             task.getInputs().file(project.getRootProject().file("dungeon-compiler/Cargo.toml"));
+            task.getInputs().file(project.getRootProject().file("dungeon-compiler/Cargo.lock"));
             task.getInputs().dir(project.getRootProject().file("dungeon-compiler/src"));
             task.getOutputs().dir(outDir);
             task.doFirst(ignored -> project.delete(outDir));

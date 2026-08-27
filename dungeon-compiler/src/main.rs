@@ -57,8 +57,7 @@ fn main() {
             Ok(doc) => {
                 let name = path.file_stem().unwrap().to_string_lossy();
                 let out_path = out.join(format!("{name}.dspec"));
-                let text =
-                    serde_json::to_string_pretty(&doc).expect("serialize canonical spec");
+                let text = serde_json::to_string_pretty(&doc).expect("serialize canonical spec");
                 if let Err(e) = fs::write(&out_path, text) {
                     eprintln!("failed to write {}: {e}", out_path.display());
                     failed = true;

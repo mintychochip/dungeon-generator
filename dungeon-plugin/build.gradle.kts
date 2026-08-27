@@ -7,17 +7,30 @@ plugins {
 
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
+    maven {
+        name = "GitHubPackages"
+        url = uri("https://maven.pkg.github.com/aincraft-org/extras")
+        credentials {
+            username = providers.gradleProperty("gpr.user")
+                .orElse(providers.environmentVariable("GITHUB_ACTOR"))
+                .orNull
+            password = providers.gradleProperty("gpr.key")
+                .orElse(providers.environmentVariable("GITHUB_TOKEN"))
+                .orNull
+        }
+    }
 }
 
 dependencies {
     implementation(project(":dungeon-core"))
     testImplementation(project(":dungeon-core"))
-    compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
-    testRuntimeOnly(files("../dungeon-core/build/classes/java/main"))
+    compileOnly("dev.mintychochip:extras-api:26.8.12.2")
+    testImplementation("dev.mintychochip:extras-api:26.8.12.2")
+    compileOnly("io.papermc.paper:paper-api:26.2.build.111-stable")
 
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    testImplementation("io.papermc.paper:paper-api:26.2.build.111-stable")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -33,6 +46,6 @@ tasks {
     }
 
     runServer {
-        minecraftVersion("1.21.11")
+        minecraftVersion("26.2")
     }
 }

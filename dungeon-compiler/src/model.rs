@@ -17,6 +17,8 @@ pub struct Document {
     pub spec: u32,
     pub mode: Mode,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub tileset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub config: Option<Config>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tuning: Option<Tuning>,
@@ -33,7 +35,7 @@ pub struct Document {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Config {
-    pub seed: u64,
+    pub seed: i64,
     pub width: u32,
     pub length: u32,
     pub floors: u32,

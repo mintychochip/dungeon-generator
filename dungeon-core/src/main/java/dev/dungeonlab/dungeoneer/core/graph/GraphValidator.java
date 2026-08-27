@@ -46,12 +46,19 @@ public final class GraphValidator {
         if (!allNodesReachableIgnoringLocks(graph)) {
             throw new IllegalStateException("some nodes are physically unreachable");
         }
+        if (!isSolvable(graph)) {
+            throw new IllegalStateException(
+                    "graph is not solvable: a key required by a locked edge cannot be "
+                            + "reached before that edge (boss " + graph.bossId() + " unreachable)");
+        }
     }
 
     /**
      * Key-aware reachability: BFS from the entrance, collecting keys as key
      * nodes are reached, restarting the sweep whenever a new key is gained.
-     * Solvable iff the boss is reached.
+     * Solvable iff the boss is reached. Movement follows each adjacency edge
+     * (the graph is bidirectional), so a free parallel path between two nodes
+     * remains traversable even when a locked sibling requires a key.
      */
     public static boolean isSolvable(ProgressionGraph graph) {
         Set<String> keys = new HashSet<>();

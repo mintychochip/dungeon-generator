@@ -16,7 +16,7 @@ import java.util.Set;
 public final class SpecLoader {
     private static final int VERSION = 1;
     private static final Set<String> TOP_LEVEL = Set.of(
-            "spec", "mode", "config", "tuning", "layout", "nodes", "edges", "content");
+            "spec", "mode", "tileset", "config", "tuning", "nodes", "edges", "content");
 
     private SpecLoader() {
     }
@@ -49,49 +49,56 @@ public final class SpecLoader {
         if (version != VERSION) {
             throw new IllegalArgumentException("unsupported spec version: " + version + ", expected " + VERSION);
         }
+        String tileset = optionalString(root, "tileset", "spec");
         String mode = Json.requiredString(root, "mode", "spec").toLowerCase(java.util.Locale.ROOT);
         return switch (mode) {
-            case "parameter" -> parseParameter(root, name);
-            case "explicit" -> parseExplicit(root, name, vocabulary);
+            case "parameter" -> parseParameter(root, name, tileset);
+            case "explicit" -> parseExplicit(root, name, vocabulary, tileset);
             default -> throw new IllegalArgumentException("spec.mode must be parameter or explicit: " + mode);
         };
     }
 
-    private static LoadedSpec parseParameter(Map<String, Object> root, String name) {
-        DungeonConfig config = config(root.get("config"), null, "spec.config");
+    private static LoadedSpec parseParameter(Map<String, Object> root, String name, String tileset) {
+        DungeonConfig config = config(requireConfig(root), "spec.config");
         Map<String, Object> tuning = root.containsKey("tuning")
                 ? Json.object(root.get("tuning"), "spec.tuning") : Map.of();
         Json.requireOnly(tuning, "spec.tuning", "nodeBudget", "maxLoops", "maxShortcuts");
         int nodeBudget = tuning.containsKey("nodeBudget") ? intValue(tuning, "nodeBudget", "spec.tuning") : 0;
         int maxLoops = tuning.containsKey("maxLoops") ? intValue(tuning, "maxLoops", "spec.tuning") : 2;
         int maxShortcuts = tuning.containsKey("maxShortcuts") ? intValue(tuning, "maxShortcuts", "spec.tuning") : 1;
-        return LoadedSpec.parameter(name, new LoadedSpec.Parameter(config, nodeBudget, maxLoops, maxShortcuts));
+        return LoadedSpec.parameter(name, new LoadedSpec.Parameter(config, nodeBudget, maxLoops, maxShortcuts), tileset);
     }
 
-    private static LoadedSpec parseExplicit(Map<String, Object> root, String name, Vocabulary vocabulary) {
-        Map<String, Object> layout = root.containsKey("layout")
-                ? Json.object(root.get("layout"), "spec.layout") : null;
-        if (layout != null) Json.requireOnly(layout, "spec.layout", "floors", "floorHeight", "width", "length");
-        DungeonConfig config = config(root.get("config"), layout, "spec.config");
+    private static LoadedSpec parseExplicit(Map<String, Object> root, String name,
+                                             Vocabulary vocabulary, String tileset) {
+        if (root.containsKey("layout")) {
+            throw new IllegalArgumentException(
+                    "spec.layout is authoring-only; canonical specs carry a complete config block");
+        }
+        DungeonConfig config = config(requireConfig(root), "spec.config");
 
         List<LoadedSpec.Node> nodes = parseNodes(root.get("nodes"), vocabulary, config.floors());
         List<LoadedSpec.Edge> edges = parseEdges(root.get("edges"), vocabulary, nodes);
         Map<Integer, LoadedSpec.RoomContent> content = parseContent(root.get("content"), vocabulary, nodes);
-        return LoadedSpec.explicit(name, new LoadedSpec.Explicit(config, nodes, edges, content));
+        return LoadedSpec.explicit(name, new LoadedSpec.Explicit(config, nodes, edges, content), tileset);
     }
 
-    private static DungeonConfig config(Object raw, Map<String, Object> layout, String path) {
-        if (raw == null && layout == null) {
-            return DungeonConfig.defaults();
+    private static Map<String, Object> requireConfig(Map<String, Object> root) {
+        Object raw = root.get("config");
+        if (raw == null) {
+            throw new IllegalArgumentException("spec.config is required in explicit mode");
         }
-        Map<String, Object> object = raw == null ? layout : Json.object(raw, path);
-        if (raw != null) Json.requireOnly(object, path, "seed", "width", "length", "floors", "floorHeight", "style");
+        return Json.object(raw, "spec.config");
+    }
+
+    private static DungeonConfig config(Map<String, Object> object, String path) {
+        Json.requireOnly(object, path, "seed", "width", "length", "floors", "floorHeight", "style");
         int width = intValue(object, "width", path);
         int length = intValue(object, "length", path);
         int floors = intValue(object, "floors", path);
         int floorHeight = intValue(object, "floorHeight", path);
-        long seed = raw == null ? 0L : longValue(object, "seed", path);
-        StyleMix style = raw == null ? StyleMix.DEFAULT : style(object.get("style"), path + ".style");
+        long seed = longValue(object, "seed", path);
+        StyleMix style = style(object.get("style"), path + ".style");
         return new DungeonConfig(seed, width, length, floors, floorHeight, style).validate();
     }
 

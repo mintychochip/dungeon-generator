@@ -11,8 +11,7 @@ import dev.dungeonlab.dungeoneer.core.model.CompoundData;
 import dev.dungeonlab.dungeoneer.core.model.DungeonConfig;
 import dev.dungeonlab.dungeoneer.core.route.Route;
 import dev.dungeonlab.dungeoneer.core.spatial.FloorPlan;
-import dev.dungeonlab.dungeoneer.core.spatial.Rect;
-import dev.dungeonlab.dungeoneer.core.spatial.RoomVolume;
+import dev.dungeonlab.dungeoneer.core.spatial.TilePlacement;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Replaces role defaults with authored room content where a type is declared. */
+/** Replaces role defaults with authored content placed at tile sockets. */
 public final class ContentSpecAdapter {
     private ContentSpecAdapter() {
     }
@@ -33,11 +32,11 @@ public final class ContentSpecAdapter {
                 .plan(graph, floorPlan, routes, config);
         if (authored.isEmpty()) return defaults;
 
-        Map<Integer, RoomVolume> rooms = new HashMap<>();
-        for (RoomVolume room : floorPlan.rooms()) rooms.put(room.nodeId(), room);
+        Map<Integer, TilePlacement> tiles = new HashMap<>();
+        for (TilePlacement tile : floorPlan.tiles()) tiles.put(tile.nodeId(), tile);
         Map<Integer, Set<DecorationType>> replaced = new HashMap<>();
         for (Map.Entry<Integer, LoadedSpec.RoomContent> entry : authored.entrySet()) {
-            if (!rooms.containsKey(entry.getKey())) {
+            if (!tiles.containsKey(entry.getKey())) {
                 throw new IllegalArgumentException("content references unknown node " + entry.getKey());
             }
             replaced.put(entry.getKey(), types(entry.getValue()));
@@ -45,15 +44,15 @@ public final class ContentSpecAdapter {
 
         List<DecorationEntry> entries = new ArrayList<>();
         for (DecorationEntry entry : defaults.entries()) {
-            int roomId = roomContaining(entry, rooms, config);
-            Set<DecorationType> types = replaced.get(roomId);
+            int tileId = tileContaining(entry, tiles, config);
+            Set<DecorationType> types = replaced.get(tileId);
             if (types == null || !types.contains(entry.type())) entries.add(entry);
         }
 
         Set<String> occupied = new HashSet<>();
         for (DecorationEntry entry : entries) occupied.add(key(entry));
         for (Map.Entry<Integer, LoadedSpec.RoomContent> entry : authored.entrySet()) {
-            addAuthored(entries, occupied, rooms.get(entry.getKey()), entry.getValue(), config);
+            addAuthored(entries, occupied, tiles.get(entry.getKey()), entry.getValue(), config);
         }
         return new DecorationPlan(entries);
     }
@@ -68,68 +67,62 @@ public final class ContentSpecAdapter {
         return result;
     }
 
-    private static int roomContaining(DecorationEntry entry, Map<Integer, RoomVolume> rooms,
+    private static int tileContaining(DecorationEntry entry, Map<Integer, TilePlacement> tiles,
                                       DungeonConfig config) {
-        for (RoomVolume room : rooms.values()) {
-            int baseY = room.baseY(config.floorHeight());
+        for (TilePlacement tile : tiles.values()) {
+            int baseY = tile.baseY(config.floorHeight());
             if (entry.y() >= baseY && entry.y() < baseY + config.floorHeight()
-                    && room.rect().contains(entry.x(), entry.z())) return room.nodeId();
+                    && tile.rect().contains(entry.x(), entry.z())) return tile.nodeId();
         }
         return -1;
     }
 
     private static void addAuthored(List<DecorationEntry> entries, Set<String> occupied,
-                                    RoomVolume room, LoadedSpec.RoomContent content,
+                                    TilePlacement tile, LoadedSpec.RoomContent content,
                                     DungeonConfig config) {
-        int y = room.baseY(config.floorHeight()) + 1;
-        int ordinal = 0;
         for (LoadedSpec.Spawner spawner : content.spawners()) {
             for (int i = 0; i < spawner.count(); i++) {
-                int[] point = nextPoint(room, occupied, ordinal++, y);
+                TilePlacement.PlacedSocket socket = nextSocket(tile, "spawn", occupied, config);
                 add(entries, occupied, new DecorationEntry(DecorationType.SPAWNER,
-                        point[0], y, point[1], BlockKinds.SPAWNER,
+                        socket.x(), socket.y(), socket.z(), BlockKinds.SPAWNER,
                         CompoundData.of("entity", spawner.entity())));
             }
         }
         for (LoadedSpec.Chest chest : content.chests()) {
-            int[] point = nextPoint(room, occupied, ordinal++, y);
+            TilePlacement.PlacedSocket socket = nextSocket(tile, "loot", occupied, config);
             add(entries, occupied, new DecorationEntry(DecorationType.LOOT_CHEST,
-                    point[0], y, point[1], BlockKinds.CHEST,
+                    socket.x(), socket.y(), socket.z(), BlockKinds.CHEST,
                     CompoundData.of("loot_table", chest.lootTable())));
         }
         for (LoadedSpec.Trap trap : content.traps()) {
-            int[] point = nextPoint(room, occupied, ordinal++, y);
+            TilePlacement.PlacedSocket socket = nextSocket(tile, "trap", occupied, config);
             BlockKind block = trap.kind().equals("pit") ? BlockKinds.LAVA : BlockKinds.STONE_PRESSURE_PLATE;
             add(entries, occupied, new DecorationEntry(DecorationType.TRAP,
-                    point[0], y, point[1], block,
+                    socket.x(), socket.y(), socket.z(), block,
                     CompoundData.of("trap_id", trap.kind())));
         }
         for (LoadedSpec.Lock lock : content.locks()) {
-            int[] point = nextPoint(room, occupied, ordinal++, y);
+            TilePlacement.PlacedSocket socket = nextSocket(tile, "door", occupied, config);
             add(entries, occupied, new DecorationEntry(DecorationType.LOCKED_DOOR,
-                    point[0], y, point[1], BlockKinds.IRON_DOOR,
+                    socket.x(), socket.y(), socket.z(), BlockKinds.IRON_DOOR,
                     CompoundData.of("key_id", lock.keyId(), "locked", "true")));
         }
         for (LoadedSpec.Key key : content.keys()) {
-            int[] point = nextPoint(room, occupied, ordinal++, y);
+            TilePlacement.PlacedSocket socket = nextSocket(tile, "key", occupied, config);
             add(entries, occupied, new DecorationEntry(DecorationType.KEY_ITEM,
-                    point[0], y, point[1], BlockKinds.CHISELED_STONE_BRICKS,
+                    socket.x(), socket.y(), socket.z(), BlockKinds.CHISELED_STONE_BRICKS,
                     CompoundData.of("key_id", key.keyId(), "display_name", "Dungeon Key")));
         }
     }
 
-    private static int[] nextPoint(RoomVolume room, Set<String> occupied, int ordinal, int y) {
-        Rect rect = room.rect();
-        int width = Math.max(1, rect.width() - 2);
-        int length = Math.max(1, rect.length() - 2);
-        int total = width * length;
-        for (int offset = 0; offset < total; offset++) {
-            int slot = Math.floorMod(ordinal + offset, total);
-            int x = rect.x() + 1 + slot % width;
-            int z = rect.z() + 1 + slot / width;
-            if (!occupied.contains(x + ":" + y + ":" + z)) return new int[]{x, z};
+    private static TilePlacement.PlacedSocket nextSocket(TilePlacement tile, String tag,
+                                                         Set<String> occupied, DungeonConfig config) {
+        for (TilePlacement.PlacedSocket socket : tile.sockets(config.floorHeight())) {
+            if (!socket.hasTag(tag)) continue;
+            if (!occupied.contains(socket.x() + ":" + socket.y() + ":" + socket.z())) return socket;
         }
-        throw new IllegalStateException("no free interior cell for authored content in room " + room.nodeId());
+        throw new IllegalStateException("tile " + tile.tile().id() + " for node " + tile.nodeId()
+                + " has no free authored socket tagged " + tag);
     }
 
     private static void add(List<DecorationEntry> entries, Set<String> occupied, DecorationEntry entry) {

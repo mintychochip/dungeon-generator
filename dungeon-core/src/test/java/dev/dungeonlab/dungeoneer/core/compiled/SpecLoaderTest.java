@@ -4,15 +4,17 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpecLoaderTest {
     private static final String PARAM = """
-            {"spec":1,"mode":"parameter","config":{"seed":42,"width":256,"length":256,"floors":1,"floorHeight":48,
+            {"spec":1,"mode":"parameter","tileset":"debug","config":{"seed":42,"width":64,"length":64,"floors":1,"floorHeight":16,
             "style":{"structured":0.7,"vertical":0.2,"cavern":0.1}},"tuning":{"nodeBudget":12,"maxLoops":2,"maxShortcuts":1}}
             """;
 
+
     private static final String EXPLICIT = """
-            {"spec":1,"mode":"explicit","config":{"seed":0,"width":192,"length":192,"floors":1,"floorHeight":48,
+            {"spec":1,"mode":"explicit","tileset":"debug","config":{"seed":0,"width":192,"length":192,"floors":1,"floorHeight":48,
             "style":{"structured":0.7,"vertical":0.2,"cavern":0.1}},
             "nodes":[{"id":0,"role":"entrance","floor":0},{"id":1,"role":"hub","floor":0},
             {"id":2,"role":"miniboss","floor":0,"keyId":"key_miniboss"},{"id":3,"role":"boss","floor":0}],
@@ -30,6 +32,7 @@ class SpecLoaderTest {
     void loadsParameterSpec() {
         LoadedSpec spec = SpecLoader.parse(PARAM, "parameter", vocabulary());
         assertEquals("parameter", spec.name());
+        assertEquals("debug", spec.tileset());
         assertEquals(LoadedSpec.Mode.PARAMETER, spec.mode());
         assertEquals(42L, spec.config().seed());
         assertEquals(12, spec.parameter().nodeBudget());
@@ -39,6 +42,7 @@ class SpecLoaderTest {
     void loadsExplicitSpecAndContent() {
         LoadedSpec spec = SpecLoader.parse(EXPLICIT, "explicit", vocabulary());
         assertEquals(LoadedSpec.Mode.EXPLICIT, spec.mode());
+        assertEquals("debug", spec.tileset());
         assertEquals(4, spec.explicit().nodes().size());
         assertEquals(3, spec.explicit().edges().size());
         assertEquals(1, spec.explicit().content().size());
@@ -46,15 +50,28 @@ class SpecLoaderTest {
     }
 
     @Test
-    void layoutCanSupplyExplicitConfig() {
+    void layoutIsAuthoringOnlyAndRejectedFromCanonicalSpecs() {
         String json = """
                 {"spec":1,"mode":"explicit","layout":{"floors":1,"floorHeight":48,"width":192,"length":192},
                 "nodes":[{"id":0,"role":"entrance","floor":0},{"id":1,"role":"boss","floor":0}],
                 "edges":[{"from":0,"to":1,"type":"path"}]}
                 """;
-        LoadedSpec spec = SpecLoader.parse(json, "layout", vocabulary());
-        assertEquals(192, spec.config().width());
-        assertEquals(0L, spec.config().seed());
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> SpecLoader.parse(json, "layout", vocabulary()));
+        assertTrue(failure.getMessage().contains("layout"),
+                "must reject authoring-only layout, got: " + failure.getMessage());
+    }
+
+    @Test
+    void loadsExplicitConfigWithSignedLongBounds() {
+        String json = """
+                {"spec":1,"mode":"explicit","config":{"seed":-9223372036854775808,"width":192,"length":192,
+                "floors":1,"floorHeight":48,"style":{"structured":0.7,"vertical":0.2,"cavern":0.1}},
+                "nodes":[{"id":0,"role":"entrance","floor":0},{"id":1,"role":"boss","floor":0}],
+                "edges":[{"from":0,"to":1,"type":"path"}]}
+                """;
+        LoadedSpec spec = SpecLoader.parse(json, "signed", vocabulary());
+        assertEquals(-9223372036854775808L, spec.config().seed());
     }
 
     @Test
@@ -86,4 +103,11 @@ class SpecLoaderTest {
         assertThrows(IllegalArgumentException.class,
                 () -> SpecLoader.parse(missingKey, "bad-lock", vocabulary()));
     }
+    @Test
+    void rejectsBlankTilesetSelector() {
+        String json = PARAM.replace("\"debug\"", "\"  \"");
+        assertThrows(IllegalArgumentException.class,
+                () -> SpecLoader.parse(json, "blank-tileset", vocabulary()));
+    }
 }
+

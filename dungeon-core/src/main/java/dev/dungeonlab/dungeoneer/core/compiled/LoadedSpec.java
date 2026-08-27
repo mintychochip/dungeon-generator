@@ -93,20 +93,34 @@ public final class LoadedSpec {
     private final Mode mode;
     private final Parameter parameter;
     private final Explicit explicit;
+    private final String tileset;
 
-    private LoadedSpec(String name, Mode mode, Parameter parameter, Explicit explicit) {
+    private LoadedSpec(String name, Mode mode, Parameter parameter, Explicit explicit, String tileset) {
         this.name = name;
         this.mode = mode;
         this.parameter = parameter;
         this.explicit = explicit;
+        if (tileset != null) {
+            tileset = tileset.trim();
+            if (tileset.isEmpty()) throw new IllegalArgumentException("tileset selector must not be blank");
+        }
+        this.tileset = tileset;
     }
 
     public static LoadedSpec parameter(String name, Parameter parameter) {
-        return new LoadedSpec(name, Mode.PARAMETER, parameter, null);
+        return parameter(name, parameter, null);
+    }
+
+    public static LoadedSpec parameter(String name, Parameter parameter, String tileset) {
+        return new LoadedSpec(name, Mode.PARAMETER, parameter, null, tileset);
     }
 
     public static LoadedSpec explicit(String name, Explicit explicit) {
-        return new LoadedSpec(name, Mode.EXPLICIT, null, explicit);
+        return explicit(name, explicit, null);
+    }
+
+    public static LoadedSpec explicit(String name, Explicit explicit, String tileset) {
+        return new LoadedSpec(name, Mode.EXPLICIT, null, explicit, tileset);
     }
 
     public String name() {
@@ -115,6 +129,9 @@ public final class LoadedSpec {
 
     public Mode mode() {
         return mode;
+    }
+    public String tileset() {
+        return tileset;
     }
 
     public Parameter parameter() {

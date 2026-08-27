@@ -11,19 +11,22 @@ import dev.dungeonlab.dungeoneer.core.spatial.FloorPlan;
 import java.util.List;
 import java.util.Map;
 
-/** Complete pure generation result ready for a platform-specific paste adapter. */
+/**
+ * Complete pure generation result: graph, layout, routes, blueprint, and
+ * decorations, plus the archetype selected for every room node.
+ */
 public record DungeonSpec(
         DungeonConfig config,
         ProgressionGraph graph,
-        Map<Integer, Archetype> archetypes,
         FloorPlan floorPlan,
         List<Route> routes,
         Blueprint blueprint,
-        DecorationPlan decorations) {
+        DecorationPlan decorations,
+        Map<Integer, Archetype> archetypes) {
 
     public DungeonSpec {
         config = config.validate();
-        archetypes = Map.copyOf(archetypes);
         routes = List.copyOf(routes);
+        archetypes = Map.copyOf(archetypes);
     }
 }
